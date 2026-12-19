@@ -33,7 +33,7 @@ public class SuUtils {
     }
 
     public static boolean sleep() {
-        return runScript(KillCommandHelper.CMD_SLEEP + "exit $?\n") == 0;
+        return runScript(KillCommandHelper.buildSleepScript()) == 0;
     }
 
     private static int runBatch(List<String> packages, int level, boolean includeSleep) {

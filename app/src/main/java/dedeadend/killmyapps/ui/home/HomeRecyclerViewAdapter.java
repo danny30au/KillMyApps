@@ -78,7 +78,7 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
     private void applyFilterInternal(String normalizedFilter) {
         List<AppInfo> filtered;
         if (normalizedFilter.isEmpty()) {
-            filtered = new ArrayList<>(fullList);
+            filtered = fullList;
         } else {
             filtered = new ArrayList<>();
             for (int i = 0, size = fullList.size(); i < size; i++) {
@@ -87,6 +87,20 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
                     filtered.add(info);
                 }
             }
+        }
+
+        if (displayList.isEmpty()) {
+            if (!filtered.isEmpty()) {
+                displayList.addAll(filtered);
+                notifyItemRangeInserted(0, displayList.size());
+            }
+            return;
+        }
+        if (filtered.isEmpty()) {
+            int oldSize = displayList.size();
+            displayList.clear();
+            notifyItemRangeRemoved(0, oldSize);
+            return;
         }
 
         DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
@@ -207,6 +221,7 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
                     .alpha(1f)
                     .setDuration(220L)
                     .setInterpolator(SCROLL_INTERPOLATOR)
+                    .withLayer()
                     .start();
         } else {
             holder.itemView.setScaleX(1f);

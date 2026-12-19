@@ -4,16 +4,22 @@ import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
 import androidx.room.Room;
 
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import dedeadend.killmyapps.data.Database;
 import dedeadend.killmyapps.util.AppListHelper;
@@ -50,27 +56,39 @@ public class App extends Application {
     public static volatile Database database;
     public static SharedPreferences settings;
     public static Context context;
-    /** Pool for fast non-blocking DB, PackageManager, and backup I/O so UI never stalls behind shell commands. */
+    /** Pool for fast non-blocking DB, PackageManager, and backup I/O at background CPU priority. */
     public static ExecutorService executorService;
     /** Serialized single-thread executor dedicated to root/Shizuku shell and kill operations. */
     public static ExecutorService killExecutorService;
     public static Handler handler;
     public static volatile boolean isFirstRun;
+    private Locale lastLocale;
 
     @Override
     public void onCreate() {
         super.onCreate();
         context = getApplicationContext();
         settings = getSharedPreferences("settings", MODE_PRIVATE);
+        lastLocale = getResources().getConfiguration().getLocales().get(0);
         // Apply night mode before MainActivity inflates to avoid cold-boot recreation & flash.
         setAppThemeMode();
         database = Room.databaseBuilder(context, Database.class, "database").build();
-        executorService = Executors.newFixedThreadPool(2);
-        killExecutorService = Executors.newSingleThreadExecutor();
+        executorService = Executors.newFixedThreadPool(2, new BackgroundThreadFactory("kma-io-"));
+        killExecutorService = Executors.newSingleThreadExecutor(new BackgroundThreadFactory("kma-kill-"));
         handler = new Handler(Looper.getMainLooper());
         isFirstRun = settings.getBoolean("isFirstRun", true);
         if (isFirstRun)
             settings.edit().putBoolean("isFirstRun", false).apply();
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        Locale currentLocale = newConfig.getLocales().get(0);
+        if (currentLocale != null && !currentLocale.equals(lastLocale)) {
+            lastLocale = currentLocale;
+            AppListHelper.clearCaches();
+        }
     }
 
     @Override
@@ -114,5 +132,24 @@ public class App extends Application {
             AutoKillHelper.initializeScheduledKill();
         else
             AutoKillHelper.disableScheduledKill();
+    }
+
+    private static final class BackgroundThreadFactory implements ThreadFactory {
+        private final String prefix;
+        private final AtomicInteger counter = new AtomicInteger(1);
+
+        BackgroundThreadFactory(String prefix) {
+            this.prefix = prefix;
+        }
+
+        @Override
+        public Thread newThread(@NonNull Runnable r) {
+            Thread t = new Thread(() -> {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+                r.run();
+            }, prefix + counter.getAndIncrement());
+            t.setDaemon(false);
+            return t;
+        }
     }
 }

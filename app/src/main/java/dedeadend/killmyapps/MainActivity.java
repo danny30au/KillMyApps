@@ -32,6 +32,7 @@ public class MainActivity extends AppCompatActivity {
 
     private ActivityMainBinding binding;
     private ObjectAnimator logoAnimator;
+    private int currentDestinationId = R.id.navigation_home;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,6 +53,20 @@ public class MainActivity extends AppCompatActivity {
         if (navHostFragment != null) {
             NavController navController = navHostFragment.getNavController();
             NavigationUI.setupWithNavController(binding.navView, navController);
+            navController.addOnDestinationChangedListener((controller, destination, arguments) -> {
+                currentDestinationId = destination.getId();
+                if (currentDestinationId == R.id.navigation_settings) {
+                    binding.searchLayout.animate().cancel();
+                    binding.searchLayout.setVisibility(View.GONE);
+                    binding.donateLayout.animate().cancel();
+                    binding.donateLayout.setAlpha(0f);
+                    binding.donateLayout.setVisibility(View.VISIBLE);
+                    binding.donateLayout.animate().alpha(1f).setDuration(250L).setStartDelay(100L).withLayer().start();
+                } else {
+                    binding.donateLayout.animate().cancel();
+                    binding.donateLayout.setVisibility(View.GONE);
+                }
+            });
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.toolbar, (v, windowInsets) -> {
@@ -90,8 +105,8 @@ public class MainActivity extends AppCompatActivity {
 
         binding.donateLayout.setOnClickListener(v -> {
             v.animate().cancel();
-            v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(150L).withEndAction(() ->
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(150L).start()
+            v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(120L).withEndAction(() ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
             ).start();
             try {
                 Intent urlIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://nowpayments.io/donation/dedeadend/"));
@@ -115,6 +130,24 @@ public class MainActivity extends AppCompatActivity {
         logoAnimator.cancel();
         binding.logo.setLayerType(View.LAYER_TYPE_NONE, null);
         super.onStop();
+    }
+
+    /**
+     * Safely updates toolbar search visibility only if the caller is still the active destination,
+     * avoiding cross-fragment lifecycle races during tab switches.
+     */
+    public void setSearchBarVisible(int ownerDestinationId, boolean visible) {
+        if (binding == null || currentDestinationId != ownerDestinationId) return;
+        binding.searchLayout.animate().cancel();
+        if (visible) {
+            if (binding.searchLayout.getVisibility() != View.VISIBLE) {
+                binding.searchLayout.setAlpha(0f);
+                binding.searchLayout.setVisibility(View.VISIBLE);
+                binding.searchLayout.animate().alpha(1f).setDuration(250L).withLayer().start();
+            }
+        } else {
+            binding.searchLayout.setVisibility(View.GONE);
+        }
     }
 
     public CardView getSearchLayout() {

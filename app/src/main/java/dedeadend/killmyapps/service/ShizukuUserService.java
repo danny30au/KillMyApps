@@ -27,7 +27,7 @@ public class ShizukuUserService extends IKillAppService.Stub {
 
     @Override
     public boolean sleep() {
-        return runScript(KillCommandHelper.CMD_SLEEP + "exit $?\n") == 0;
+        return runScript(KillCommandHelper.buildSleepScript()) == 0;
     }
 
     @Override

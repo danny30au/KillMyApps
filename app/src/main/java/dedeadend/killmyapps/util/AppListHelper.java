@@ -230,14 +230,22 @@ public class AppListHelper {
     }
 
     public static String getDefaultDialerPkgName(Context context) {
-        TelecomManager telecomManager = (TelecomManager) context.getSystemService(Context.TELECOM_SERVICE);
-        String pkg = telecomManager != null ? telecomManager.getDefaultDialerPackage() : null;
-        return pkg != null ? pkg : "";
+        try {
+            TelecomManager telecomManager = (TelecomManager) context.getSystemService(Context.TELECOM_SERVICE);
+            String pkg = telecomManager != null ? telecomManager.getDefaultDialerPackage() : null;
+            return pkg != null ? pkg : "";
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     public static String getDefaultSmsPkgName(Context context) {
-        String pkg = Telephony.Sms.getDefaultSmsPackage(context);
-        return pkg != null ? pkg : "";
+        try {
+            String pkg = Telephony.Sms.getDefaultSmsPackage(context);
+            return pkg != null ? pkg : "";
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     public static final Set<String> CRITICAL_PACKAGES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(

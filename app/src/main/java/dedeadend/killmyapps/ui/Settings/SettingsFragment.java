@@ -11,19 +11,19 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
+import android.widget.RadioGroup;
 import android.widget.SeekBar;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.cardview.widget.CardView;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
 import dedeadend.killmyapps.App;
-import dedeadend.killmyapps.MainActivity;
 import dedeadend.killmyapps.databinding.FragmentSettingsBinding;
 import dedeadend.killmyapps.util.BackupManager;
 import dedeadend.killmyapps.util.CapsuleToast;
@@ -32,7 +32,6 @@ public class SettingsFragment extends Fragment {
 
     private FragmentSettingsBinding binding;
     private SettingsViewModel settingsViewModel;
-    private CardView donateLayout;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater,
@@ -55,82 +54,75 @@ public class SettingsFragment extends Fragment {
     }
 
     @Override
-    public void onStart() {
-        super.onStart();
-        donateLayout = ((MainActivity) requireActivity()).getDonateLayout();
-        donateLayout.animate().cancel();
-        donateLayout.setAlpha(0f);
-        donateLayout.setVisibility(View.VISIBLE);
-        donateLayout.animate().alpha(1f).setDuration(250L).setStartDelay(100L).start();
-    }
-
-    @Override
-    public void onStop() {
-        if (donateLayout != null) {
-            donateLayout.animate().cancel();
-            donateLayout.setVisibility(View.GONE);
-        }
-        super.onStop();
-    }
-
-    @Override
     public void onDestroyView() {
         binding = null;
         super.onDestroyView();
     }
 
+    private static void checkRadioIfNeeded(RadioGroup group, int id) {
+        if (group.getCheckedRadioButtonId() != id) {
+            group.check(id);
+        }
+    }
+
+    private static void setCheckedIfNeeded(CheckBox box, boolean checked) {
+        if (box.isChecked() != checked) {
+            box.setChecked(checked);
+        }
+    }
+
     private void setObservers() {
         settingsViewModel.getThemeMode().observe(getViewLifecycleOwner(), integer -> {
             if (integer == 0)
-                binding.themeSettings.check(binding.autoTheme.getId());
+                checkRadioIfNeeded(binding.themeSettings, binding.autoTheme.getId());
             else if (integer == 1)
-                binding.themeSettings.check(binding.lightTheme.getId());
+                checkRadioIfNeeded(binding.themeSettings, binding.lightTheme.getId());
             else if (integer == 2)
-                binding.themeSettings.check(binding.darkTheme.getId());
+                checkRadioIfNeeded(binding.themeSettings, binding.darkTheme.getId());
         });
         settingsViewModel.getKillerMode().observe(getViewLifecycleOwner(), integer -> {
             if (integer == 1)
-                binding.killerModeSettings.check(binding.rootMode.getId());
+                checkRadioIfNeeded(binding.killerModeSettings, binding.rootMode.getId());
             else if (integer == 2)
-                binding.killerModeSettings.check(binding.shizukuMode.getId());
+                checkRadioIfNeeded(binding.killerModeSettings, binding.shizukuMode.getId());
             else if (integer == 3)
-                binding.killerModeSettings.check(binding.shizukuPlusMode.getId());
+                checkRadioIfNeeded(binding.killerModeSettings, binding.shizukuPlusMode.getId());
         });
         settingsViewModel.getKillLevel().observe(getViewLifecycleOwner(), integer -> {
             if (integer == 0)
-                binding.killLevelSettings.check(binding.killLevelSoft.getId());
+                checkRadioIfNeeded(binding.killLevelSettings, binding.killLevelSoft.getId());
             else if (integer == 1)
-                binding.killLevelSettings.check(binding.killLevelDeep.getId());
+                checkRadioIfNeeded(binding.killLevelSettings, binding.killLevelDeep.getId());
             else if (integer == 2)
-                binding.killLevelSettings.check(binding.killLevelKiller.getId());
+                checkRadioIfNeeded(binding.killLevelSettings, binding.killLevelKiller.getId());
         });
         settingsViewModel.getListMode().observe(getViewLifecycleOwner(), integer -> {
             if (integer == 0)
-                binding.listModeSettings.check(binding.userMode.getId());
+                checkRadioIfNeeded(binding.listModeSettings, binding.userMode.getId());
             else if (integer == 1)
-                binding.listModeSettings.check(binding.launcherMode.getId());
+                checkRadioIfNeeded(binding.listModeSettings, binding.launcherMode.getId());
             else if (integer == 2)
-                binding.listModeSettings.check(binding.systemMode.getId());
+                checkRadioIfNeeded(binding.listModeSettings, binding.systemMode.getId());
         });
         settingsViewModel.getSelectionMode().observe(getViewLifecycleOwner(), integer -> {
             if (integer == 0)
-                binding.selectionModeSettings.check(binding.excludeMode.getId());
+                checkRadioIfNeeded(binding.selectionModeSettings, binding.excludeMode.getId());
             else if (integer == 1)
-                binding.selectionModeSettings.check(binding.includeMode.getId());
+                checkRadioIfNeeded(binding.selectionModeSettings, binding.includeMode.getId());
         });
-        settingsViewModel.getHideKillMyApps().observe(getViewLifecycleOwner(), binding.hideKillMyApps::setChecked);
-        settingsViewModel.getHideDefaultLauncher().observe(getViewLifecycleOwner(), binding.hideDefaultLauncher::setChecked);
-        settingsViewModel.getHideDefaultAlarm().observe(getViewLifecycleOwner(), binding.hideDefaultAlarm::setChecked);
-        settingsViewModel.getHideDefaultKeyboard().observe(getViewLifecycleOwner(), binding.hideDefaultKeyboard::setChecked);
-        settingsViewModel.getHideDefaultDialer().observe(getViewLifecycleOwner(), binding.hideDefaultDialer::setChecked);
-        settingsViewModel.getHideDefaultSMS().observe(getViewLifecycleOwner(), binding.hideDefaultSms::setChecked);
-        settingsViewModel.getHideCriticalSystemApps().observe(getViewLifecycleOwner(), binding.hideCriticalSystemApps::setChecked);
-        settingsViewModel.getShowAppsPkgName().observe(getViewLifecycleOwner(), binding.showPkgname::setChecked);
-        settingsViewModel.getClickToAppInfo().observe(getViewLifecycleOwner(), binding.clickToAppInfo::setChecked);
-        settingsViewModel.getLongClickToMenu().observe(getViewLifecycleOwner(), binding.longClickToMenu::setChecked);
-        settingsViewModel.getShowScrollAnimation().observe(getViewLifecycleOwner(), binding.showScrollAnimation::setChecked);
+        settingsViewModel.getHideKillMyApps().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.hideKillMyApps, v));
+        settingsViewModel.getHideDefaultLauncher().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.hideDefaultLauncher, v));
+        settingsViewModel.getHideDefaultAlarm().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.hideDefaultAlarm, v));
+        settingsViewModel.getHideDefaultKeyboard().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.hideDefaultKeyboard, v));
+        settingsViewModel.getHideDefaultDialer().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.hideDefaultDialer, v));
+        settingsViewModel.getHideDefaultSMS().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.hideDefaultSms, v));
+        settingsViewModel.getHideCriticalSystemApps().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.hideCriticalSystemApps, v));
+        settingsViewModel.getShowAppsPkgName().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.showPkgname, v));
+        settingsViewModel.getClickToAppInfo().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.clickToAppInfo, v));
+        settingsViewModel.getLongClickToMenu().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.longClickToMenu, v));
+        settingsViewModel.getShowScrollAnimation().observe(getViewLifecycleOwner(), v -> setCheckedIfNeeded(binding.showScrollAnimation, v));
         settingsViewModel.getScreenOffAutoKill().observe(getViewLifecycleOwner(), enabled -> {
-            binding.screenOffAutoKill.setChecked(enabled);
+            setCheckedIfNeeded(binding.screenOffAutoKill, enabled);
             binding.screenOffAutoKillDelayLayout.setVisibility(enabled ? View.VISIBLE : View.GONE);
         });
         settingsViewModel.getScreenOffAutoKillDelay().observe(getViewLifecycleOwner(), integer -> {
@@ -139,7 +131,7 @@ public class SettingsFragment extends Fragment {
             updateDelayLabel(integer);
         });
         settingsViewModel.getScheduledAutoKill().observe(getViewLifecycleOwner(), enabled -> {
-            binding.scheduledAutoKill.setChecked(enabled);
+            setCheckedIfNeeded(binding.scheduledAutoKill, enabled);
             binding.scheduledAutoKillTimeLayout.setVisibility(enabled ? View.VISIBLE : View.GONE);
         });
         settingsViewModel.getScheduledAutoKillTime().observe(getViewLifecycleOwner(), integer -> {

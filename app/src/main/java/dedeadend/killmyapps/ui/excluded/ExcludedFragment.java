@@ -13,13 +13,13 @@ import android.widget.EditText;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.cardview.widget.CardView;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.MainActivity;
+import dedeadend.killmyapps.R;
 import dedeadend.killmyapps.databinding.FragmentExcludedBinding;
 import dedeadend.killmyapps.model.AppInfo;
 import dedeadend.killmyapps.util.CapsuleToast;
@@ -28,7 +28,6 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
 
     private FragmentExcludedBinding binding;
     private ExcludedViewModel excludedViewModel;
-    private CardView searchLayout;
     private EditText searchEditText;
     private ExcludedRecyclerViewAdapter adapter;
     private Boolean lastHasItems;
@@ -85,7 +84,6 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
     public void onStart() {
         super.onStart();
         MainActivity mainActivity = (MainActivity) requireActivity();
-        searchLayout = mainActivity.getSearchLayout();
         searchEditText = mainActivity.getSearchEditText();
         searchEditText.addTextChangedListener(searchWatcher);
         lastHasItems = null;
@@ -109,10 +107,6 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
         if (searchEditText != null) {
             searchEditText.removeTextChangedListener(searchWatcher);
         }
-        if (searchLayout != null) {
-            searchLayout.animate().cancel();
-            searchLayout.setVisibility(View.GONE);
-        }
         super.onStop();
     }
 
@@ -124,16 +118,11 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
     }
 
     private void updateSearchVisibility(boolean hasItems) {
-        if (searchLayout == null) return;
+        if (!isAdded()) return;
         if (lastHasItems != null && lastHasItems == hasItems) return;
         lastHasItems = hasItems;
-        searchLayout.animate().cancel();
-        if (hasItems) {
-            searchLayout.setAlpha(0f);
-            searchLayout.setVisibility(View.VISIBLE);
-            searchLayout.animate().alpha(1f).setDuration(250L).start();
-        } else {
-            searchLayout.setVisibility(View.GONE);
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).setSearchBarVisible(R.id.navigation_excluded, hasItems);
         }
     }
 

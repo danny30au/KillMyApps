@@ -14,7 +14,7 @@ import dedeadend.killmyapps.App;
  */
 public final class KillCommandHelper {
 
-    public static final String CMD_SLEEP = "input keyevent 223\n";
+    public static final String CMD_SLEEP = "input keyevent 223";
     private static final int DRAIN_BUFFER_SIZE = 2048;
 
     private KillCommandHelper() {
@@ -62,20 +62,26 @@ public final class KillCommandHelper {
 
     public static String buildSingleKillScript(String pkgName, int level) {
         if (!isSafePackageName(pkgName)) return null;
-        StringBuilder sb = new StringBuilder(96);
-        appendKillCommands(sb, pkgName, level, false);
-        sb.append("exit $?\n");
+        StringBuilder sb = new StringBuilder(140);
+        sb.append("status=0\n");
+        appendKillCommands(sb, pkgName, level);
+        sb.append("exit $status\n");
         return sb.toString();
+    }
+
+    public static String buildSleepScript() {
+        return CMD_SLEEP + "\nexit $?\n";
     }
 
     public static BatchScript buildBatchScript(List<String> packages, int level, boolean includeSleep) {
         if (packages == null || packages.isEmpty()) {
-            String script = includeSleep ? CMD_SLEEP + "exit $?\n" : "";
+            String script = includeSleep ? buildSleepScript() : "";
             return new BatchScript(script, false, 0);
         }
 
-        int estimatedPerPkg = (level == 2) ? 120 : (level == 0 ? 72 : 40);
-        StringBuilder sb = new StringBuilder(packages.size() * estimatedPerPkg + 32);
+        int estimatedPerPkg = (level == 2) ? 132 : (level == 0 ? 84 : 52);
+        StringBuilder sb = new StringBuilder(packages.size() * estimatedPerPkg + 48);
+        sb.append("status=0\n");
         boolean killSelf = false;
         int count = 0;
 
@@ -86,44 +92,41 @@ public final class KillCommandHelper {
                 continue;
             }
             if (!isSafePackageName(pkg)) continue;
-            appendKillCommands(sb, pkg, level, true);
+            appendKillCommands(sb, pkg, level);
             count++;
         }
 
         if (includeSleep) {
-            sb.append(CMD_SLEEP);
+            sb.append(CMD_SLEEP).append(" || status=1\n");
         }
-        if (count > 0 || includeSleep) {
-            sb.append("exit\n");
+        if (count == 0 && !includeSleep) {
+            return new BatchScript("", killSelf, 0);
         }
+        sb.append("exit $status\n");
         return new BatchScript(sb.toString(), killSelf, count);
     }
 
     /**
-     * Appends kill commands using `cmd activity` directly to skip spawning the `/system/bin/am`
-     * shell wrapper script for every package.
+     * Uses `cmd activity` directly to skip spawning `/system/bin/am` for every package,
+     * and propagates actual kill failures via `status` while keeping Level 2 suspend best-effort.
      */
-    private static void appendKillCommands(StringBuilder sb, String pkgName, int level, boolean tolerateSuspendFailure) {
+    private static void appendKillCommands(StringBuilder sb, String pkgName, int level) {
         switch (level) {
             case 0:
-                sb.append("cmd activity kill ").append(pkgName).append('\n');
-                sb.append("am set-inactive ").append(pkgName).append(" true\n");
+                sb.append("cmd activity kill ").append(pkgName).append(" || status=1\n");
+                sb.append("am set-inactive ").append(pkgName).append(" true || status=1\n");
                 break;
 
             case 2:
-                sb.append("cmd activity force-stop ").append(pkgName).append('\n');
-                sb.append("cmd package suspend ").append(pkgName)
+                sb.append("cmd activity force-stop ").append(pkgName).append(" || status=1\n");
+                sb.append("(cmd package suspend ").append(pkgName)
                         .append(" 2>/dev/null && cmd package unsuspend ").append(pkgName)
-                        .append(" 2>/dev/null");
-                if (tolerateSuspendFailure) {
-                    sb.append(" || true");
-                }
-                sb.append('\n');
+                        .append(" 2>/dev/null) || true\n");
                 break;
 
             case 1:
             default:
-                sb.append("cmd activity force-stop ").append(pkgName).append('\n');
+                sb.append("cmd activity force-stop ").append(pkgName).append(" || status=1\n");
                 break;
         }
     }
@@ -136,6 +139,9 @@ public final class KillCommandHelper {
             throws IOException, InterruptedException {
         try {
             try (OutputStream os = process.getOutputStream()) {
+                if (!errorStreamRedirected) {
+                    os.write("exec 2>&1\n".getBytes(StandardCharsets.UTF_8));
+                }
                 os.write(script.getBytes(StandardCharsets.UTF_8));
                 os.flush();
             }

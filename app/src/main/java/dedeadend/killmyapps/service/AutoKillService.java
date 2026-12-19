@@ -38,6 +38,8 @@ public class AutoKillService extends Service {
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (intent == null)
+                return;
             String action = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 if (App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false))
@@ -176,7 +178,8 @@ public class AutoKillService extends Service {
     }
 
     private void clearPersistedScreenOffStartTime() {
-        App.settings.edit().remove(App.SCREEN_OFF_AUTO_KILL_START_TIME).apply();
+        if (App.settings.contains(App.SCREEN_OFF_AUTO_KILL_START_TIME))
+            App.settings.edit().remove(App.SCREEN_OFF_AUTO_KILL_START_TIME).apply();
     }
 
     private void releaseWakeLock(PowerManager.WakeLock wakeLock) {

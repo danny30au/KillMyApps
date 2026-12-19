@@ -13,7 +13,6 @@ import android.widget.EditText;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.cardview.widget.CardView;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -22,6 +21,7 @@ import java.util.List;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.MainActivity;
+import dedeadend.killmyapps.R;
 import dedeadend.killmyapps.databinding.FragmentHomeBinding;
 import dedeadend.killmyapps.model.AppInfo;
 import dedeadend.killmyapps.util.CapsuleToast;
@@ -31,7 +31,6 @@ public class HomeFragment extends Fragment {
     private FragmentHomeBinding binding;
     private HomeViewModel homeViewModel;
     private HomeRecyclerViewAdapter adapter;
-    private CardView searchLayout;
     private EditText searchEditText;
     private boolean killAllInProgress;
     private Boolean lastEmptyState;
@@ -121,7 +120,6 @@ public class HomeFragment extends Fragment {
     public void onStart() {
         super.onStart();
         MainActivity mainActivity = (MainActivity) requireActivity();
-        searchLayout = mainActivity.getSearchLayout();
         searchEditText = mainActivity.getSearchEditText();
         searchEditText.addTextChangedListener(searchWatcher);
         lastEmptyState = null;
@@ -145,10 +143,6 @@ public class HomeFragment extends Fragment {
         if (searchEditText != null) {
             searchEditText.removeTextChangedListener(searchWatcher);
         }
-        if (searchLayout != null) {
-            searchLayout.animate().cancel();
-            searchLayout.setVisibility(View.GONE);
-        }
         if (binding != null) {
             binding.allDead.animate().cancel();
             binding.killAllBtn.animate().cancel();
@@ -170,28 +164,28 @@ public class HomeFragment extends Fragment {
     }
 
     private void updateEmptyState(boolean isEmpty) {
-        if (binding == null || searchLayout == null) return;
+        if (binding == null || !isAdded()) return;
         if (lastEmptyState != null && lastEmptyState == isEmpty) return;
         lastEmptyState = isEmpty;
 
         binding.allDead.animate().cancel();
         binding.killAllBtn.animate().cancel();
-        searchLayout.animate().cancel();
+
+        MainActivity mainActivity = getActivity() instanceof MainActivity ? (MainActivity) getActivity() : null;
+        if (mainActivity != null) {
+            mainActivity.setSearchBarVisible(R.id.navigation_home, !isEmpty);
+        }
 
         if (isEmpty) {
             binding.killAllBtn.setVisibility(View.GONE);
-            searchLayout.setVisibility(View.GONE);
             binding.allDead.setAlpha(0f);
             binding.allDead.setVisibility(View.VISIBLE);
-            binding.allDead.animate().alpha(1f).setDuration(800L).setStartDelay(200L).start();
+            binding.allDead.animate().alpha(1f).setDuration(800L).setStartDelay(200L).withLayer().start();
         } else {
             binding.allDead.setVisibility(View.GONE);
             binding.killAllBtn.setAlpha(0f);
-            searchLayout.setAlpha(0f);
             binding.killAllBtn.setVisibility(View.VISIBLE);
-            searchLayout.setVisibility(View.VISIBLE);
-            binding.killAllBtn.animate().alpha(1f).setDuration(250L).start();
-            searchLayout.animate().alpha(1f).setDuration(250L).start();
+            binding.killAllBtn.animate().alpha(1f).setDuration(250L).withLayer().start();
         }
     }
 

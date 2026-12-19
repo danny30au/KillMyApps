@@ -9,10 +9,14 @@ import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
+
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.R;
 
 public class CapsuleToast {
+
+    private static WeakReference<CapsuleToast> activeToastRef;
 
     private final View capsuleView;
     private final ProgressBar progressBar;
@@ -23,7 +27,16 @@ public class CapsuleToast {
     private boolean dismissed;
 
     private CapsuleToast(Activity activity) {
+        dismissActiveToast();
         ViewGroup rootView = activity.findViewById(android.R.id.content);
+        if (rootView == null) {
+            capsuleView = null;
+            progressBar = null;
+            iconView = null;
+            textView = null;
+            dismissed = true;
+            return;
+        }
         capsuleView = LayoutInflater.from(activity).inflate(R.layout.capsule_toast, rootView, false);
         View toolbar = activity.findViewById(R.id.toolbar);
         if (toolbar != null) {
@@ -50,10 +63,27 @@ public class CapsuleToast {
             public void onViewDetachedFromWindow(View v) {
                 cancelPending();
                 capsuleView.animate().cancel();
+                clearIfActive();
             }
         });
 
         rootView.addView(capsuleView);
+        activeToastRef = new WeakReference<>(this);
+    }
+
+    private static void dismissActiveToast() {
+        if (activeToastRef == null) return;
+        CapsuleToast previous = activeToastRef.get();
+        if (previous != null) {
+            previous.dismissImmediate();
+        }
+        activeToastRef = null;
+    }
+
+    private void clearIfActive() {
+        if (activeToastRef != null && activeToastRef.get() == this) {
+            activeToastRef = null;
+        }
     }
 
     private static boolean isActivityUsable(Activity activity) {
@@ -63,12 +93,15 @@ public class CapsuleToast {
     public static void showInfo(Activity activity, String message) {
         if (!isActivityUsable(activity)) return;
         CapsuleToast toast = new CapsuleToast(activity);
-        toast.showStatic(message);
+        if (!toast.dismissed) {
+            toast.showStatic(message);
+        }
     }
 
     public static CapsuleToast showLoading(Activity activity, String message) {
         if (!isActivityUsable(activity)) return null;
         CapsuleToast toast = new CapsuleToast(activity);
+        if (toast.dismissed) return null;
         toast.showProgress(message);
         return toast;
     }
@@ -117,9 +150,10 @@ public class CapsuleToast {
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(300L)
+                .setDuration(260L)
+                .withLayer()
                 .start();
-        App.handler.postDelayed(showTextRunnable, 400L);
+        App.handler.postDelayed(showTextRunnable, 340L);
     }
 
     private void animateSecond() {
@@ -132,20 +166,36 @@ public class CapsuleToast {
         if (dismissed) return;
         dismissed = true;
         cancelPending();
+        clearIfActive();
         textView.setVisibility(View.GONE);
         capsuleView.animate().cancel();
         capsuleView.animate()
                 .scaleX(0f)
                 .scaleY(0f)
                 .alpha(0f)
-                .setDuration(300L)
-                .setStartDelay(300L)
+                .setDuration(260L)
+                .setStartDelay(250L)
+                .withLayer()
                 .withEndAction(() -> {
                     ViewGroup parent = (ViewGroup) capsuleView.getParent();
                     if (parent != null)
                         parent.removeView(capsuleView);
                 })
                 .start();
+    }
+
+    private void dismissImmediate() {
+        if (dismissed) return;
+        dismissed = true;
+        cancelPending();
+        clearIfActive();
+        if (capsuleView != null) {
+            capsuleView.animate().cancel();
+            ViewGroup parent = (ViewGroup) capsuleView.getParent();
+            if (parent != null) {
+                parent.removeView(capsuleView);
+            }
+        }
     }
 
     private void dismissWithDelay() {

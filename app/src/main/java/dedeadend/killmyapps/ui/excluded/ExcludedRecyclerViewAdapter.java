@@ -32,6 +32,7 @@ import dedeadend.killmyapps.model.AppInfo;
 public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRecyclerViewAdapter.ViewHolder> {
 
     private static final Interpolator SCROLL_INTERPOLATOR = new DecelerateInterpolator();
+    private static final Object PAYLOAD_TOGGLE = new Object();
 
     private final List<AppInfo> backupAppList = new ArrayList<>();
     private final List<AppInfo> backupExcludedList = new ArrayList<>();
@@ -106,7 +107,23 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
             }
         }
 
-        final Set<String> prevExcludedSnapshot = new HashSet<>();
+        if (displayList.isEmpty()) {
+            displayedExcludedCount = excludedCount;
+            if (!filtered.isEmpty()) {
+                displayList.addAll(filtered);
+                notifyItemRangeInserted(0, displayList.size());
+            }
+            return;
+        }
+        if (filtered.isEmpty()) {
+            int oldSize = displayList.size();
+            displayList.clear();
+            displayedExcludedCount = 0;
+            notifyItemRangeRemoved(0, oldSize);
+            return;
+        }
+
+        final Set<String> prevExcludedSnapshot = new HashSet<>(displayedExcludedCount * 2 + 1);
         for (int i = 0; i < displayedExcludedCount && i < displayList.size(); i++) {
             prevExcludedSnapshot.add(displayList.get(i).getPkgName());
         }
@@ -176,7 +193,7 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                 if (pos != targetPos) {
                     notifyItemMoved(pos, targetPos);
                 }
-                notifyItemChanged(targetPos);
+                notifyItemChanged(targetPos, PAYLOAD_TOGGLE);
             } else {
                 listener.onAddIconClick(clickedApp);
                 excludedSet.add(pkg);
@@ -190,7 +207,7 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                 if (pos != targetPos) {
                     notifyItemMoved(pos, targetPos);
                 }
-                notifyItemChanged(targetPos);
+                notifyItemChanged(targetPos, PAYLOAD_TOGGLE);
             }
         });
 
@@ -222,6 +239,15 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
     }
 
     @Override
+    public void onBindViewHolder(@NonNull ViewHolder holder, int position, @NonNull List<Object> payloads) {
+        if (!payloads.isEmpty() && payloads.contains(PAYLOAD_TOGGLE)) {
+            bindToggleIcon(holder, displayList.get(position).getPkgName());
+            return;
+        }
+        onBindViewHolder(holder, position);
+    }
+
+    @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         AppInfo item = displayList.get(position);
         holder.name.setText(item.getName());
@@ -229,14 +255,7 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
             holder.pkgName.setText(item.getPkgName());
         }
         holder.icon.setImageDrawable(item.getIcon());
-
-        if (excludedSet.contains(item.getPkgName())) {
-            holder.add.setImageDrawable(removeIcon);
-            holder.add.setRotation(0f);
-        } else {
-            holder.add.setImageDrawable(addIcon);
-            holder.add.setRotation(45f);
-        }
+        bindToggleIcon(holder, item.getPkgName());
 
         if (isScrollAnimationEnabled) {
             holder.itemView.animate().cancel();
@@ -249,11 +268,22 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                     .alpha(1f)
                     .setDuration(220L)
                     .setInterpolator(SCROLL_INTERPOLATOR)
+                    .withLayer()
                     .start();
         } else {
             holder.itemView.setScaleX(1f);
             holder.itemView.setScaleY(1f);
             holder.itemView.setAlpha(1f);
+        }
+    }
+
+    private void bindToggleIcon(@NonNull ViewHolder holder, String pkgName) {
+        if (excludedSet.contains(pkgName)) {
+            holder.add.setImageDrawable(removeIcon);
+            holder.add.setRotation(0f);
+        } else {
+            holder.add.setImageDrawable(addIcon);
+            holder.add.setRotation(45f);
         }
     }
 

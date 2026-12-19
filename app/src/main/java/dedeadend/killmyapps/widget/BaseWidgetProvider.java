@@ -9,6 +9,8 @@ import android.net.Uri;
 import android.view.View;
 import android.widget.RemoteViews;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import dedeadend.killmyapps.App;
@@ -25,6 +27,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
     private static final long RESET_DELAY_MS = 3000L;
 
     private static final AtomicBoolean isActionInProgress = new AtomicBoolean(false);
+    private static final Map<Integer, Runnable> pendingResetRunnables = new ConcurrentHashMap<>();
 
     protected enum WidgetState {
         IDLE, PROCESSING, SUCCESS, FAILED
@@ -79,6 +82,35 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
         for (int widgetId : appWidgetIds) {
             updateWidget(context, manager, widgetId, getIdleStatus(), WidgetState.IDLE);
         }
+        if (getTargetCountViewId() != 0 && appWidgetIds.length > 0) {
+            final Context appContext = context.getApplicationContext();
+            final PendingResult pendingResult = goAsync();
+            App.executorService.execute(() -> {
+                try {
+                    String countText;
+                    try {
+                        countText = String.valueOf(AppListHelper.getFilteredPackageNames(appContext, true).size());
+                    } catch (RuntimeException e) {
+                        LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, e.getMessage());
+                        countText = "—";
+                    }
+                    int countId = getTargetCountViewId();
+                    int engineId = getEngineViewId();
+                    String engineLabel = getEngineLabel();
+                    for (int widgetId : appWidgetIds) {
+                        if (manager.getAppWidgetInfo(widgetId) != null) {
+                            RemoteViews views = new RemoteViews(appContext.getPackageName(), getLayoutResource());
+                            views.setTextViewText(countId, countText);
+                            if (engineId != 0)
+                                views.setTextViewText(engineId, engineLabel);
+                            manager.partiallyUpdateAppWidget(widgetId, views);
+                        }
+                    }
+                } finally {
+                    pendingResult.finish();
+                }
+            });
+        }
     }
 
     @Override
@@ -108,6 +140,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
             final AppWidgetManager manager = AppWidgetManager.getInstance(context);
             final Context appContext = context.getApplicationContext();
             final int widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            cancelPendingReset(widgetId);
             final PendingResult pendingResult = goAsync();
             try {
                 updateWidget(appContext, manager, widgetId,
@@ -118,18 +151,14 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                 QuickActionsHelper.runAsync(action, result -> {
                     updateWidget(appContext, manager, widgetId, result.status,
                             result.success ? WidgetState.SUCCESS : WidgetState.FAILED);
-                    App.handler.postDelayed(() ->
-                                    updateWidget(appContext, manager, widgetId, getIdleStatus(), WidgetState.IDLE),
-                            RESET_DELAY_MS);
+                    scheduleReset(appContext, manager, widgetId);
                     isActionInProgress.set(false);
                     refreshCount(appContext, widgetId, pendingResult);
                 });
             } catch (RuntimeException exception) {
                 LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, exception.getMessage());
                 updateWidget(appContext, manager, widgetId, QuickActionsHelper.STATUS_FAILED, WidgetState.FAILED);
-                App.handler.postDelayed(() ->
-                                updateWidget(appContext, manager, widgetId, getIdleStatus(), WidgetState.IDLE),
-                        RESET_DELAY_MS);
+                scheduleReset(appContext, manager, widgetId);
                 isActionInProgress.set(false);
                 pendingResult.finish();
             }
@@ -137,6 +166,26 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
         }
 
         super.onReceive(context, intent);
+    }
+
+    private void cancelPendingReset(int widgetId) {
+        Runnable existing = pendingResetRunnables.remove(widgetId);
+        if (existing != null) {
+            App.handler.removeCallbacks(existing);
+        }
+    }
+
+    private void scheduleReset(Context appContext, AppWidgetManager manager, int widgetId) {
+        cancelPendingReset(widgetId);
+        Runnable resetRunnable = new Runnable() {
+            @Override
+            public void run() {
+                pendingResetRunnables.remove(widgetId, this);
+                updateWidget(appContext, manager, widgetId, getIdleStatus(), WidgetState.IDLE);
+            }
+        };
+        pendingResetRunnables.put(widgetId, resetRunnable);
+        App.handler.postDelayed(resetRunnable, RESET_DELAY_MS);
     }
 
     private boolean supports(int action) {
