@@ -1,0 +1,146 @@
+import { useRef } from 'react';
+import { Copy } from 'lucide-react';
+import type { InstalledApp } from '../types';
+import { PauseKillIcon, SelectionActionCircleIcon } from './Icons';
+
+interface AppRowProps {
+  app: InstalledApp;
+  showPkgName: boolean;
+  clickToAppInfo: boolean;
+  longClickToMenu: boolean;
+  showScrollAnimation: boolean;
+  index: number;
+  variant: 'kill' | 'add' | 'remove';
+  onAction: (app: InstalledApp) => void;
+  onInspect: (app: InstalledApp) => void;
+  onCopyPkg: (pkgName: string) => void;
+}
+
+export function AppRow({
+  app,
+  showPkgName,
+  clickToAppInfo,
+  longClickToMenu,
+  showScrollAnimation,
+  index,
+  variant,
+  onAction,
+  onInspect,
+  onCopyPkg,
+}: AppRowProps) {
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
+
+  const startLongPress = () => {
+    if (!longClickToMenu) return;
+    longPressedRef.current = false;
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressedRef.current = true;
+      onCopyPkg(app.pkgName);
+    }, 520);
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleRowClick = () => {
+    if (longPressedRef.current) {
+      longPressedRef.current = false;
+      return;
+    }
+    if (clickToAppInfo) {
+      onInspect(app);
+    }
+  };
+
+  const actionLabel =
+    variant === 'kill'
+      ? `Kill ${app.name}`
+      : variant === 'remove'
+      ? `Remove ${app.name} from selection`
+      : `Add ${app.name} to selection`;
+
+  return (
+    <div
+      style={
+        showScrollAnimation
+          ? { animationDelay: `${Math.min(index, 10) * 18}ms` }
+          : undefined
+      }
+      className={`flex items-center gap-3.5 px-4 py-2.5 bg-white dark:bg-zinc-900 border-b border-slate-100 dark:border-zinc-800/80 transition-colors hover:bg-slate-50/80 dark:hover:bg-zinc-800/50 ${
+        showScrollAnimation ? 'animate-kma-row' : ''
+      }`}
+    >
+      <button
+        type="button"
+        onClick={handleRowClick}
+        onPointerDown={startLongPress}
+        onPointerUp={cancelLongPress}
+        onPointerLeave={cancelLongPress}
+        onContextMenu={(e) => {
+          if (longClickToMenu) {
+            e.preventDefault();
+            onCopyPkg(app.pkgName);
+          }
+        }}
+        className={`flex items-center gap-3.5 flex-1 min-w-0 text-left rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EC407A] ${
+          clickToAppInfo ? 'cursor-pointer' : 'cursor-default'
+        }`}
+        aria-label={
+          clickToAppInfo
+            ? `Open app info for ${app.name}`
+            : app.name
+        }
+      >
+        <div
+          className="w-12 h-12 rounded-2xl shrink-0 flex items-center justify-center text-white font-display font-bold text-sm shadow-xs select-none"
+          style={{ backgroundColor: app.iconColor }}
+          aria-hidden="true"
+        >
+          {app.iconGlyph}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="text-[15px] font-bold text-slate-900 dark:text-zinc-100 truncate">
+            {app.name}
+          </div>
+          {showPkgName && (
+            <div className="text-xs italic font-mono text-slate-500 dark:text-zinc-400 truncate mt-0.5">
+              {app.pkgName}
+            </div>
+          )}
+        </div>
+      </button>
+
+      {longClickToMenu && (
+        <button
+          type="button"
+          onClick={() => onCopyPkg(app.pkgName)}
+          title={`Copy package name ${app.pkgName}`}
+          aria-label={`Copy package name for ${app.name}`}
+          className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EC407A]"
+        >
+          <Copy className="w-4 h-4" aria-hidden="true" />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onAction(app)}
+        aria-label={actionLabel}
+        title={actionLabel}
+        className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center active:scale-90 transition-transform hover:bg-slate-100 dark:hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EC407A]"
+      >
+        {variant === 'kill' ? (
+          <PauseKillIcon className="w-9 h-9 text-[#EC407A] dark:text-[#F48FB1]" />
+        ) : (
+          <SelectionActionCircleIcon mode={variant} className="w-9 h-9" />
+        )}
+      </button>
+    </div>
+  );
+}

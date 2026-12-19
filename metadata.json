@@ -1,0 +1,5 @@
+{
+  "name": "KillMyApps",
+  "description": "Manage running apps, exclusion/inclusion lists, auto-kill schedules, and backup/restore settings.",
+  "requestFramePermissions": []
+}

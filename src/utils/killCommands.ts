@@ -1,0 +1,104 @@
+import type { KillLevel } from '../types';
+import { APP_PACKAGE_NAME } from '../data/appsCatalog';
+
+export const CMD_SLEEP = 'cmd input keyevent 223 2>/dev/null || input keyevent 223';
+
+export function isSafePackageName(pkg: string | null | undefined): pkg is string {
+  if (!pkg) return false;
+  const len = pkg.length;
+  if (len < 3 || len > 255) return false;
+
+  let hasDot = false;
+  let prevDot = true;
+  for (let i = 0; i < len; i++) {
+    const code = pkg.charCodeAt(i);
+    if (code === 46) {
+      // '.'
+      if (prevDot) return false;
+      hasDot = true;
+      prevDot = true;
+    } else if (
+      (code >= 97 && code <= 122) || // a-z
+      (code >= 65 && code <= 90) || // A-Z
+      (code >= 48 && code <= 57) || // 0-9
+      code === 95 // _
+    ) {
+      prevDot = false;
+    } else {
+      return false;
+    }
+  }
+  return hasDot && !prevDot;
+}
+
+function getKillCommandsForPackage(pkgName: string, level: KillLevel): string[] {
+  switch (level) {
+    case 0: // Soft
+      return [
+        `cmd activity kill ${pkgName} || status=1`,
+        `cmd activity set-inactive ${pkgName} true || status=1`,
+      ];
+    case 2: // Killer
+      return [
+        `cmd activity force-stop ${pkgName} || status=1`,
+        `(cmd package suspend ${pkgName} 2>/dev/null && cmd package unsuspend ${pkgName} 2>/dev/null) || true`,
+      ];
+    case 1: // Deep (default)
+    default:
+      return [`cmd activity force-stop ${pkgName} || status=1`];
+  }
+}
+
+export function buildSingleKillScript(pkgName: string, level: KillLevel): string | null {
+  if (!isSafePackageName(pkgName)) return null;
+  return ['status=0', ...getKillCommandsForPackage(pkgName, level), 'exit $status'].join('\n') + '\n';
+}
+
+export interface BatchScriptResult {
+  script: string;
+  killSelf: boolean;
+  targetCount: number;
+}
+
+export function buildBatchScript(
+  packages: string[],
+  level: KillLevel,
+  includeSleep = false
+): BatchScriptResult {
+  if (packages.length === 0) {
+    return {
+      script: includeSleep ? `${CMD_SLEEP}\nexit $?\n` : '',
+      killSelf: false,
+      targetCount: 0,
+    };
+  }
+
+  const lines: string[] = ['status=0'];
+  let killSelf = false;
+  let targetCount = 0;
+
+  for (const pkg of packages) {
+    if (pkg === APP_PACKAGE_NAME) {
+      killSelf = true;
+      continue;
+    }
+    if (!isSafePackageName(pkg)) continue;
+    lines.push(...getKillCommandsForPackage(pkg, level));
+    targetCount++;
+  }
+
+  if (includeSleep) {
+    lines.push(`${CMD_SLEEP} || status=1`);
+  }
+
+  if (targetCount === 0 && !includeSleep) {
+    return { script: '', killSelf, targetCount: 0 };
+  }
+
+  lines.push('exit $status');
+  return {
+    script: `${lines.join('\n')}\n`,
+    killSelf,
+    targetCount,
+  };
+}
