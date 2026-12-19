@@ -15,8 +15,14 @@ public interface excludedPkgDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insert(PKGName pkgName);
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    void insertAll(List<PKGName> pkgNames);
+
     @Delete
     void delete(PKGName pkgName);
+
+    @Query("DELETE FROM excludedPkg")
+    void deleteAll();
 
     @Query("SELECT * FROM excludedPkg")
     List<PKGName> getAll();

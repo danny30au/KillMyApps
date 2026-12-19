@@ -2,23 +2,23 @@ package dedeadend.killmyapps.util;
 
 import android.content.pm.PackageManager;
 
-import java.io.IOException;
-import java.io.OutputStream;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import dedeadend.killmyapps.model.AppInfo;
 import rikka.shizuku.Shizuku;
 
 public class ShizukuUtils {
 
     private static final long TIMEOUT_SECONDS = 10;
     private static final int SHIZUKU_REQ_CODE = 1001;
-    private static Process process = null;
 
     public static boolean checkShizuku() {
+        return checkShizuku(LogHelper.TAG_SHIZUKU);
+    }
+
+    static boolean checkShizuku(String logTag) {
         try {
             if (!Shizuku.pingBinder())
                 return false;
@@ -51,112 +51,54 @@ public class ShizukuUtils {
                 Shizuku.removeRequestPermissionResultListener(listener);
             }
         } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SHIZUKU, e.getMessage());
+            LogHelper.create(logTag, e.getMessage());
             return false;
         }
     }
 
     public static boolean killApp(String pkgName, int level) {
-        try {
-            process = Shizuku.newProcess(new String[]{"sh"}, null, null);
-            OutputStream os = process.getOutputStream();
-
-            appendKillCommands(os, pkgName, level);
-
-            os.write("exit\n".getBytes());
-            os.flush();
-            os.close();
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            process.waitFor();
-            return process.exitValue() == 0;
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SHIZUKU, e.getMessage());
-            return false;
-        } finally {
-            if (process != null) {
-                process.destroyForcibly();
-                process = null;
-            }
-        }
+        String script = KillCommandHelper.buildSingleKillScript(pkgName, level);
+        if (script == null) return false;
+        return runScript(script) == 0;
     }
 
-    public static int killListOfApps(List<AppInfo> appList, int level) {
+    public static int killListOfPackages(List<String> packages, int level) {
+        return runBatch(packages, level, false);
+    }
+
+    public static int killAndSleepPackages(List<String> packages, int level) {
+        return runBatch(packages, level, true);
+    }
+
+    public static boolean sleep() {
+        return runScript(KillCommandHelper.CMD_SLEEP + "exit $?\n") == 0;
+    }
+
+    private static int runBatch(List<String> packages, int level, boolean includeSleep) {
+        if (packages == null) return -1;
+        KillCommandHelper.BatchScript batch = KillCommandHelper.buildBatchScript(packages, level, includeSleep);
+        if (batch.targetCount == 0 && !includeSleep) {
+            return batch.killSelf ? 1 : 0;
+        }
+        if (batch.script.isEmpty()) {
+            return batch.killSelf ? 1 : 0;
+        }
+        int exitCode = runScript(batch.script);
+        if (exitCode != 0) return -1;
+        return batch.killSelf ? 1 : 0;
+    }
+
+    private static int runScript(String script) {
+        Process process = null;
         try {
             process = Shizuku.newProcess(new String[]{"sh"}, null, null);
-            OutputStream os = process.getOutputStream();
-            boolean killMyApps = false;
-
-            for (AppInfo app : appList) {
-                String pkg = app.getPkgName();
-                if (pkg.equals("dedeadend.killmyapps")) {
-                    killMyApps = true;
-                    continue;
-                }
-                appendKillCommands(os, pkg, level);
-            }
-
-            os.write("exit\n".getBytes());
-            os.flush();
-            os.close();
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            process.waitFor();
-
-            if (process.exitValue() != 0)
-                return -1;
-
-            return killMyApps ? 1 : 0;
+            return KillCommandHelper.executeProcess(process, script, false);
         } catch (Exception e) {
             LogHelper.create(LogHelper.TAG_SHIZUKU, e.getMessage());
             return -1;
         } finally {
-            if (process != null) {
+            if (process != null && process.isAlive())
                 process.destroyForcibly();
-                process = null;
-            }
-        }
-    }
-
-    private static void appendKillCommands(OutputStream os, String pkgName, int level) throws IOException {
-        switch (level) {
-            case 0:
-                os.write(("am kill " + pkgName + "\n").getBytes());
-                os.write(("am set-inactive " + pkgName + " true\n").getBytes());
-                break;
-
-            case 2:
-                os.write(("am force-stop " + pkgName + "\n").getBytes());
-                os.write(("cmd package suspend " + pkgName + " 2>/dev/null && cmd package unsuspend " + pkgName + " 2>/dev/null\n").getBytes());
-                break;
-
-            case 1:
-            default:
-                os.write(("am force-stop " + pkgName + "\n").getBytes());
-                break;
-        }
-    }
-
-    public static boolean sleep() {
-        try {
-            process = Shizuku.newProcess(new String[]{"sh"}, null, null);
-            OutputStream os = process.getOutputStream();
-            os.write("input keyevent 223\n".getBytes());
-            os.write("exit\n".getBytes());
-            os.flush();
-            os.close();
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            process.waitFor();
-            return process.exitValue() == 0;
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SHIZUKU, e.getMessage());
-            return false;
-        } finally {
-            if (process != null) {
-                process.destroyForcibly();
-                process = null;
-            }
         }
     }
 }

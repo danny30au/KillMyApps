@@ -8,5 +8,7 @@ interface IKillAppService {
 
     int killListOfApps(in List<String> packages, int level) = 3;
 
+    int killAndSleep(in List<String> packages, int level) = 4;
+
     void destroy() = 16777114;
 }

@@ -2,12 +2,13 @@ package dedeadend.killmyapps.service;
 
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
-import android.util.Log;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.util.QuickActionsHelper;
 
 public abstract class BaseTileService extends TileService {
+
+    private static final long RESET_DELAY_MS = 3000L;
 
     protected abstract int getAction();
 
@@ -20,19 +21,35 @@ public abstract class BaseTileService extends TileService {
     @Override
     public void onStartListening() {
         super.onStartListening();
+        App.handler.removeCallbacks(resetTile);
         updateTile(getIdleLabel(), Tile.STATE_INACTIVE);
+    }
+
+    @Override
+    public void onStopListening() {
+        App.handler.removeCallbacks(resetTile);
+        super.onStopListening();
+    }
+
+    @Override
+    public void onDestroy() {
+        App.handler.removeCallbacks(resetTile);
+        super.onDestroy();
     }
 
     @Override
     public void onClick() {
         super.onClick();
-        if (getQsTile().getState() != Tile.STATE_INACTIVE)
+        Tile tile = getQsTile();
+        if (tile == null || tile.getState() != Tile.STATE_INACTIVE)
             return;
+        App.handler.removeCallbacks(resetTile);
         updateTile(getWorkingLabel(), Tile.STATE_ACTIVE);
 
         QuickActionsHelper.runAsync(getAction(), result -> {
             updateTile(result.status, Tile.STATE_ACTIVE);
-            App.handler.postDelayed(resetTile, 3000);
+            App.handler.removeCallbacks(resetTile);
+            App.handler.postDelayed(resetTile, RESET_DELAY_MS);
         });
     }
 

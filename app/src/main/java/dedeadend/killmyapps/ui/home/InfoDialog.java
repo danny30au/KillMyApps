@@ -30,17 +30,16 @@ public class InfoDialog extends Dialog {
         super.onCreate(savedInstanceState);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setContentView(R.layout.dialog_info);
-        getWindow().setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));
-        getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+        Window window = getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));
+            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+        }
         setCancelable(true);
         Button close = findViewById(R.id.close_dialog_btn);
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dismiss();
-            }
-        });
-        objectAnimator = ObjectAnimator.ofPropertyValuesHolder(findViewById(R.id.dialog_icon),
+        close.setOnClickListener(v -> dismiss());
+        View icon = findViewById(R.id.dialog_icon);
+        objectAnimator = ObjectAnimator.ofPropertyValuesHolder(icon,
                 PropertyValuesHolder.ofFloat(View.SCALE_X, 0.8f, 1.0f),
                 PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.8f, 1.0f)
         );
@@ -53,12 +52,20 @@ public class InfoDialog extends Dialog {
     @Override
     protected void onStart() {
         super.onStart();
-        objectAnimator.start();
+        if (objectAnimator != null) {
+            View target = (View) objectAnimator.getTarget();
+            if (target != null) target.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            objectAnimator.start();
+        }
     }
 
     @Override
     protected void onStop() {
+        if (objectAnimator != null) {
+            objectAnimator.cancel();
+            View target = (View) objectAnimator.getTarget();
+            if (target != null) target.setLayerType(View.LAYER_TYPE_NONE, null);
+        }
         super.onStop();
-        objectAnimator.cancel();
     }
 }

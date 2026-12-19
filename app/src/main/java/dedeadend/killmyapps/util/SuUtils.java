@@ -1,139 +1,66 @@
 package dedeadend.killmyapps.util;
 
-import java.io.DataOutputStream;
-import java.io.IOException;
 import java.util.List;
-
-import dedeadend.killmyapps.model.AppInfo;
 
 public class SuUtils {
 
-    private static Process process = null;
-
     public static boolean checkSU() {
+        Process process = null;
         try {
-            process = Runtime.getRuntime().exec("su");
-            DataOutputStream os = new DataOutputStream(process.getOutputStream());
-
-            os.writeBytes("exit\n");
-            os.flush();
-            os.close();
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            process.waitFor();
-            return process.exitValue() == 0;
+            process = new ProcessBuilder("su").redirectErrorStream(true).start();
+            return KillCommandHelper.executeProcess(process, "exit\n", true) == 0;
         } catch (Exception e) {
             LogHelper.create(LogHelper.TAG_SU, e.getMessage());
             return false;
         } finally {
-            if (process != null) {
+            if (process != null && process.isAlive())
                 process.destroyForcibly();
-                process = null;
-            }
         }
     }
 
     public static boolean killApp(String pkgName, int level) {
-        try {
-            process = Runtime.getRuntime().exec("su");
-            DataOutputStream os = new DataOutputStream(process.getOutputStream());
-
-            appendKillCommands(os, pkgName, level);
-
-            os.writeBytes("exit\n");
-            os.flush();
-            os.close();
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            process.waitFor();
-            return process.exitValue() == 0;
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SU, e.getMessage());
-            return false;
-        } finally {
-            if (process != null) {
-                process.destroyForcibly();
-                process = null;
-            }
-        }
+        String script = KillCommandHelper.buildSingleKillScript(pkgName, level);
+        if (script == null) return false;
+        return runScript(script) == 0;
     }
 
-    public static int killListOfApps(List<AppInfo> appList, int level) {
+    public static int killListOfPackages(List<String> packages, int level) {
+        return runBatch(packages, level, false);
+    }
+
+    public static int killAndSleepPackages(List<String> packages, int level) {
+        return runBatch(packages, level, true);
+    }
+
+    public static boolean sleep() {
+        return runScript(KillCommandHelper.CMD_SLEEP + "exit $?\n") == 0;
+    }
+
+    private static int runBatch(List<String> packages, int level, boolean includeSleep) {
+        if (packages == null) return -1;
+        KillCommandHelper.BatchScript batch = KillCommandHelper.buildBatchScript(packages, level, includeSleep);
+        if (batch.targetCount == 0 && !includeSleep) {
+            return batch.killSelf ? 1 : 0;
+        }
+        if (batch.script.isEmpty()) {
+            return batch.killSelf ? 1 : 0;
+        }
+        int exitCode = runScript(batch.script);
+        if (exitCode != 0) return -1;
+        return batch.killSelf ? 1 : 0;
+    }
+
+    private static int runScript(String script) {
+        Process process = null;
         try {
-            process = Runtime.getRuntime().exec("su");
-            DataOutputStream os = new DataOutputStream(process.getOutputStream());
-            boolean killMyApps = false;
-
-            for (AppInfo app : appList) {
-                String pkgName = app.getPkgName();
-                if (pkgName.equals("dedeadend.killmyapps")) {
-                    killMyApps = true;
-                    continue;
-                }
-                appendKillCommands(os, pkgName, level);
-            }
-
-            os.writeBytes("exit\n");
-            os.flush();
-            os.close();
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            process.waitFor();
-
-            if (process.exitValue() != 0)
-                return -1;
-
-            return killMyApps ? 1 : 0;
+            process = new ProcessBuilder("su").redirectErrorStream(true).start();
+            return KillCommandHelper.executeProcess(process, script, true);
         } catch (Exception e) {
             LogHelper.create(LogHelper.TAG_SU, e.getMessage());
             return -1;
         } finally {
-            if (process != null) {
+            if (process != null && process.isAlive())
                 process.destroyForcibly();
-                process = null;
-            }
-        }
-    }
-
-    private static void appendKillCommands(DataOutputStream os, String pkgName, int level) throws IOException {
-        switch (level) {
-            case 0:
-                os.writeBytes("am kill " + pkgName + "\n");
-                os.writeBytes("am set-inactive " + pkgName + " true\n");
-                break;
-
-            case 2:
-                os.writeBytes("am force-stop " + pkgName + "\n");
-                os.writeBytes("cmd package suspend " + pkgName + " 2>/dev/null && cmd package unsuspend " + pkgName + " 2>/dev/null\n");
-                break;
-
-            case 1:
-            default:
-                os.writeBytes("am force-stop " + pkgName + "\n");
-                break;
-        }
-    }
-
-    public static boolean sleep() {
-        try {
-            process = Runtime.getRuntime().exec("su");
-            DataOutputStream os = new DataOutputStream(process.getOutputStream());
-            os.writeBytes("input keyevent 223\n");
-            os.writeBytes("exit\n");
-            os.flush();
-            os.close();
-            process.getInputStream().close();
-            process.getErrorStream().close();
-            process.waitFor();
-            return process.exitValue() == 0;
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SU, e.getMessage());
-            return false;
-        } finally {
-            if (process != null) {
-                process.destroyForcibly();
-                process = null;
-            }
         }
     }
 }

@@ -43,12 +43,16 @@ public class MainActivity extends AppCompatActivity {
 
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
-        App.setAppThemeMode();
-        App.initAutoKillServices();
+
+        // Defer background service/alarm sync until after the first frame draws for faster cold boot.
+        binding.getRoot().post(() -> App.executorService.execute(App::initAutoKillServices));
+
         NavHostFragment navHostFragment = (NavHostFragment) getSupportFragmentManager()
                 .findFragmentById(R.id.nav_host_fragment_activity_main);
-        NavController navController = navHostFragment.getNavController();
-        NavigationUI.setupWithNavController(binding.navView, navController);
+        if (navHostFragment != null) {
+            NavController navController = navHostFragment.getNavController();
+            NavigationUI.setupWithNavController(binding.navView, navController);
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.toolbar, (v, windowInsets) -> {
             Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -61,7 +65,7 @@ public class MainActivity extends AppCompatActivity {
             return windowInsets;
         });
 
-        logoAnimator = ObjectAnimator.ofFloat(binding.logo, "rotation", 0f, 360f);
+        logoAnimator = ObjectAnimator.ofFloat(binding.logo, View.ROTATION, 0f, 360f);
         logoAnimator.setDuration(6000);
         logoAnimator.setRepeatCount(ValueAnimator.INFINITE);
         logoAnimator.setInterpolator(new LinearInterpolator());
@@ -69,37 +73,32 @@ public class MainActivity extends AppCompatActivity {
         binding.searchEditText.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+                if (imm != null)
+                    imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
                 v.clearFocus();
                 return true;
             }
             return false;
         });
 
-        binding.searchLayout.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                binding.searchEditText.requestFocus();
-                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (imm != null)
-                    imm.showSoftInput(binding.searchEditText, InputMethodManager.SHOW_IMPLICIT);
-            }
+        binding.searchLayout.setOnClickListener(v -> {
+            binding.searchEditText.requestFocus();
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null)
+                imm.showSoftInput(binding.searchEditText, InputMethodManager.SHOW_IMPLICIT);
         });
 
-        binding.donateLayout.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(200L).withEndAction(() ->
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(200L).start()
-                ).start();
-                try {
-                    String url = "https://nowpayments.io/donation/dedeadend/";
-                    Intent urlIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                    startActivity(urlIntent);
-                    CapsuleToast.showInfo(navHostFragment.getActivity(), "Thank You");
-                } catch (ActivityNotFoundException e) {
-                    CapsuleToast.showInfo(navHostFragment.getActivity(), "No browser app found to open link");
-                }
+        binding.donateLayout.setOnClickListener(v -> {
+            v.animate().cancel();
+            v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(150L).withEndAction(() ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(150L).start()
+            ).start();
+            try {
+                Intent urlIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://nowpayments.io/donation/dedeadend/"));
+                startActivity(urlIntent);
+                CapsuleToast.showInfo(MainActivity.this, "Thank You");
+            } catch (ActivityNotFoundException e) {
+                CapsuleToast.showInfo(MainActivity.this, "No browser app found to open link");
             }
         });
     }
@@ -107,13 +106,15 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        binding.logo.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         logoAnimator.start();
     }
 
     @Override
     protected void onStop() {
-        super.onStop();
         logoAnimator.cancel();
+        binding.logo.setLayerType(View.LAYER_TYPE_NONE, null);
+        super.onStop();
     }
 
     public CardView getSearchLayout() {

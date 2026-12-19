@@ -15,12 +15,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.cardview.widget.CardView;
 import androidx.fragment.app.Fragment;
-import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
-
-import java.util.List;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.MainActivity;
@@ -28,15 +24,33 @@ import dedeadend.killmyapps.databinding.FragmentExcludedBinding;
 import dedeadend.killmyapps.model.AppInfo;
 import dedeadend.killmyapps.util.CapsuleToast;
 
-public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAdapter.onIconClickListener {
+public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAdapter.OnIconClickListener {
 
     private FragmentExcludedBinding binding;
     private ExcludedViewModel excludedViewModel;
     private CardView searchLayout;
     private EditText searchEditText;
-
     private ExcludedRecyclerViewAdapter adapter;
+    private Boolean lastHasItems;
 
+    private final TextWatcher searchWatcher = new TextWatcher() {
+        @Override
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        }
+
+        @Override
+        public void onTextChanged(CharSequence s, int start, int before, int count) {
+            if (adapter != null) {
+                adapter.filterList(s.toString());
+            }
+        }
+
+        @Override
+        public void afterTextChanged(Editable s) {
+        }
+    };
+
+    @Override
     public View onCreateView(@NonNull LayoutInflater inflater,
                              ViewGroup container, Bundle savedInstanceState) {
         excludedViewModel = new ViewModelProvider(this).get(ExcludedViewModel.class);
@@ -47,85 +61,80 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        binding.excludedRecyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
+        binding.excludedRecyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.excludedRecyclerView.setHasFixedSize(true);
+        binding.excludedRecyclerView.setItemViewCacheSize(12);
         binding.excludedRecyclerView.setItemAnimator(null);
+
+        adapter = new ExcludedRecyclerViewAdapter(this);
+        binding.excludedRecyclerView.setAdapter(adapter);
+
+        excludedViewModel.getSelectionState().observe(getViewLifecycleOwner(), state -> {
+            if (binding == null || adapter == null || state == null) return;
+            adapter.submitLists(state.excludedApps, state.includedApps);
+            updateSearchVisibility(!state.excludedApps.isEmpty() || !state.includedApps.isEmpty());
+        });
+
+        binding.refreshLayout.setOnRefreshListener(() -> {
+            excludedViewModel.refreshList(true);
+            binding.refreshLayout.setRefreshing(false);
+        });
     }
 
     @Override
     public void onStart() {
         super.onStart();
-        searchLayout = ((MainActivity) requireActivity()).getSearchLayout();
-        searchEditText = ((MainActivity) requireActivity()).getSearchEditText();
-        setObservers();
-        setListeners();
+        MainActivity mainActivity = (MainActivity) requireActivity();
+        searchLayout = mainActivity.getSearchLayout();
+        searchEditText = mainActivity.getSearchEditText();
+        searchEditText.addTextChangedListener(searchWatcher);
+        lastHasItems = null;
+        ExcludedViewModel.SelectionState current = excludedViewModel.getSelectionState().getValue();
+        if (current != null) {
+            updateSearchVisibility(!current.excludedApps.isEmpty() || !current.includedApps.isEmpty());
+        }
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        excludedViewModel.refreshList();
-        searchEditText.setText("");
+        if (searchEditText != null && searchEditText.length() > 0) {
+            searchEditText.setText("");
+        }
+        excludedViewModel.refreshList(false);
     }
 
     @Override
     public void onStop() {
+        if (searchEditText != null) {
+            searchEditText.removeTextChangedListener(searchWatcher);
+        }
+        if (searchLayout != null) {
+            searchLayout.animate().cancel();
+            searchLayout.setVisibility(View.GONE);
+        }
         super.onStop();
-        excludedViewModel.clearList();
-        searchLayout.setVisibility(View.GONE);
     }
 
     @Override
     public void onDestroyView() {
-        super.onDestroyView();
-        excludedViewModel.getExcludedList().removeObservers(getViewLifecycleOwner());
+        adapter = null;
         binding = null;
+        super.onDestroyView();
     }
 
-    private void setObservers() {
-        excludedViewModel.getExcludedList().observe(getViewLifecycleOwner(), new Observer<List<AppInfo>>() {
-            @Override
-            public void onChanged(List<AppInfo> appInfos) {
-                setAdapter();
-                if (excludedViewModel.getAppsList().getValue().isEmpty() && appInfos.isEmpty())
-                    searchLayout.setVisibility(View.GONE);
-                else {
-                    searchLayout.setAlpha(0f);
-                    searchLayout.animate().alpha(1f).setDuration(400L).start();
-                    searchLayout.setVisibility(View.VISIBLE);
-                }
-            }
-        });
-    }
-
-    private void setListeners() {
-        binding.refreshLayout.setOnRefreshListener(new SwipeRefreshLayout.OnRefreshListener() {
-            @Override
-            public void onRefresh() {
-                excludedViewModel.refreshList();
-                binding.refreshLayout.setRefreshing(false);
-            }
-        });
-        searchEditText.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-            }
-
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (adapter != null)
-                    adapter.filterList(s.toString());
-            }
-        });
-    }
-
-    private void setAdapter() {
-        adapter = new ExcludedRecyclerViewAdapter(excludedViewModel.getAppsList().getValue(),
-                excludedViewModel.getExcludedList().getValue(), this);
-        binding.excludedRecyclerView.swapAdapter(adapter, true);
+    private void updateSearchVisibility(boolean hasItems) {
+        if (searchLayout == null) return;
+        if (lastHasItems != null && lastHasItems == hasItems) return;
+        lastHasItems = hasItems;
+        searchLayout.animate().cancel();
+        if (hasItems) {
+            searchLayout.setAlpha(0f);
+            searchLayout.setVisibility(View.VISIBLE);
+            searchLayout.animate().alpha(1f).setDuration(250L).start();
+        } else {
+            searchLayout.setVisibility(View.GONE);
+        }
     }
 
     @Override
@@ -143,8 +152,9 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
     @Override
     public void onAppInfoLongClicked(View v, String pkgName) {
         ClipboardManager clipboardManager = (ClipboardManager) App.context.getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clipData = ClipData.newPlainText("pkgName", pkgName);
-        clipboardManager.setPrimaryClip(clipData);
-        CapsuleToast.showInfo(getActivity(), "package name copied to clipboard");
+        if (clipboardManager != null) {
+            clipboardManager.setPrimaryClip(ClipData.newPlainText("pkgName", pkgName));
+            CapsuleToast.showInfo(getActivity(), "package name copied to clipboard");
+        }
     }
 }

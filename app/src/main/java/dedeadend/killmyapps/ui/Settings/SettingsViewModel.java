@@ -3,45 +3,41 @@ package dedeadend.killmyapps.ui.Settings;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
+import java.util.Objects;
+
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.util.AutoKillHelper;
 
 public class SettingsViewModel extends ViewModel {
 
-    //themeMode = 0 -> auto , 1 -> light , 2 -> dark
-    //listMode = 0 -> user , 1 -> launcher , 2 -> system
-    //selectionMode = 0 -> exclude , 1 -> include
-    //killerMode = (0 -> auto) , 1 -> root , 2 -> shizuku , 3 -> shizuku+
-    //killLevel = 0 -> soft , 1 -> deep , 2 -> killer
+    // themeMode = 0 -> auto , 1 -> light , 2 -> dark
+    // listMode = 0 -> user , 1 -> launcher , 2 -> system
+    // selectionMode = 0 -> exclude , 1 -> include
+    // killerMode = (0 -> auto) , 1 -> root , 2 -> shizuku , 3 -> shizuku+
+    // killLevel = 0 -> soft , 1 -> deep , 2 -> killer
 
-    private final MutableLiveData<Integer> themeMode, killerMode, listMode, selectionMode,
-            screenOffAutoKillDelay, scheduledAutoKillTime, killLevel;
-    private final MutableLiveData<Boolean> hideKillMyApps, hideDefaultLauncher, hideDefaultAlarm,
-            hideDefaultKeyboard, hideDefaultDialer, hideDefaultSMS, hideCriticalSystemApps,
-            showAppsPkgName, clickToAppInfo, longClickToMenu, showScrollAnimation,
-            screenOffAutoKill, scheduledAutoKill;
+    private final MutableLiveData<Integer> themeMode = new MutableLiveData<>();
+    private final MutableLiveData<Integer> killerMode = new MutableLiveData<>();
+    private final MutableLiveData<Integer> killLevel = new MutableLiveData<>();
+    private final MutableLiveData<Integer> listMode = new MutableLiveData<>();
+    private final MutableLiveData<Integer> selectionMode = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> hideKillMyApps = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> hideDefaultLauncher = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> hideDefaultAlarm = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> hideDefaultKeyboard = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> hideDefaultDialer = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> hideDefaultSMS = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> hideCriticalSystemApps = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> showAppsPkgName = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> clickToAppInfo = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> longClickToMenu = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> showScrollAnimation = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> screenOffAutoKill = new MutableLiveData<>();
+    private final MutableLiveData<Integer> screenOffAutoKillDelay = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> scheduledAutoKill = new MutableLiveData<>();
+    private final MutableLiveData<Integer> scheduledAutoKillTime = new MutableLiveData<>();
 
     public SettingsViewModel() {
-        themeMode = new MutableLiveData<>();
-        killerMode = new MutableLiveData<>();
-        killLevel = new MutableLiveData<>();
-        listMode = new MutableLiveData<>();
-        selectionMode = new MutableLiveData<>();
-        hideKillMyApps = new MutableLiveData<>();
-        hideDefaultLauncher = new MutableLiveData<>();
-        hideDefaultAlarm = new MutableLiveData<>();
-        hideDefaultKeyboard = new MutableLiveData<>();
-        hideDefaultDialer = new MutableLiveData<>();
-        hideDefaultSMS = new MutableLiveData<>();
-        hideCriticalSystemApps = new MutableLiveData<>();
-        showAppsPkgName = new MutableLiveData<>();
-        clickToAppInfo = new MutableLiveData<>();
-        longClickToMenu = new MutableLiveData<>();
-        showScrollAnimation = new MutableLiveData<>();
-        screenOffAutoKill = new MutableLiveData<>();
-        screenOffAutoKillDelay = new MutableLiveData<>();
-        scheduledAutoKill = new MutableLiveData<>();
-        scheduledAutoKillTime = new MutableLiveData<>();
         loadSettings();
     }
 
@@ -86,104 +82,108 @@ public class SettingsViewModel extends ViewModel {
             AutoKillHelper.onScheduledSettingsChanged(restoredEnabled);
     }
 
+    private void updateInt(MutableLiveData<Integer> target, String key, int value) {
+        if (Objects.equals(target.getValue(), value)) return;
+        App.settings.edit().putInt(key, value).apply();
+        target.setValue(value);
+    }
+
+    private void updateBoolean(MutableLiveData<Boolean> target, String key, boolean value) {
+        if (Objects.equals(target.getValue(), value)) return;
+        App.settings.edit().putBoolean(key, value).apply();
+        target.setValue(value);
+    }
+
     public void setThemeMode(int mode) {
+        if (Objects.equals(themeMode.getValue(), mode)) return;
         App.settings.edit().putInt(App.THEME_MODE, mode).apply();
         themeMode.setValue(mode);
         App.setAppThemeMode();
     }
 
     public void setKillerMode(int mode) {
-        App.settings.edit().putInt(App.KILLER_MODE, mode).apply();
-        killerMode.setValue(mode);
+        updateInt(killerMode, App.KILLER_MODE, mode);
     }
 
     public void setKillLevel(int level) {
-        App.settings.edit().putInt(App.KILLER_LEVEL, level).apply();
-        killLevel.setValue(level);
+        updateInt(killLevel, App.KILLER_LEVEL, level);
     }
 
     public void setListMode(int mode) {
-        App.settings.edit().putInt(App.LIST_MODE, mode).apply();
-        listMode.setValue(mode);
+        updateInt(listMode, App.LIST_MODE, mode);
     }
 
     public void setSelectionMode(int mode) {
-        App.settings.edit().putInt(App.SELECTION_MODE, mode).apply();
-        selectionMode.setValue(mode);
+        updateInt(selectionMode, App.SELECTION_MODE, mode);
     }
 
     public void setHideKillMyApps(boolean hide) {
-        App.settings.edit().putBoolean(App.HIDE_KILL_MY_APPS, hide).apply();
-        hideKillMyApps.setValue(hide);
+        updateBoolean(hideKillMyApps, App.HIDE_KILL_MY_APPS, hide);
     }
 
     public void setHideDefaultLauncher(boolean hide) {
-        App.settings.edit().putBoolean(App.HIDE_DEFAULT_LAUNCHER, hide).apply();
-        hideDefaultLauncher.setValue(hide);
+        updateBoolean(hideDefaultLauncher, App.HIDE_DEFAULT_LAUNCHER, hide);
     }
 
     public void setHideDefaultAlarm(boolean hide) {
-        App.settings.edit().putBoolean(App.HIDE_DEFAULT_ALARM, hide).apply();
-        hideDefaultAlarm.setValue(hide);
+        updateBoolean(hideDefaultAlarm, App.HIDE_DEFAULT_ALARM, hide);
     }
 
     public void setHideDefaultKeyboard(boolean hide) {
-        App.settings.edit().putBoolean(App.HIDE_DEFAULT_KEYBOARD, hide).apply();
-        hideDefaultKeyboard.setValue(hide);
+        updateBoolean(hideDefaultKeyboard, App.HIDE_DEFAULT_KEYBOARD, hide);
     }
 
     public void setHideDefaultDialer(boolean hide) {
-        App.settings.edit().putBoolean(App.HIDE_DEFAULT_DIALER, hide).apply();
-        hideDefaultDialer.setValue(hide);
+        updateBoolean(hideDefaultDialer, App.HIDE_DEFAULT_DIALER, hide);
     }
 
     public void setHideDefaultSMS(boolean hide) {
-        App.settings.edit().putBoolean(App.HIDE_DEFAULT_SMS, hide).apply();
-        hideDefaultSMS.setValue(hide);
+        updateBoolean(hideDefaultSMS, App.HIDE_DEFAULT_SMS, hide);
     }
 
     public void setHideCriticalSystemApps(boolean hide) {
-        App.settings.edit().putBoolean(App.HIDE_CRITICAL_SYSTEM_APPS, hide).apply();
-        hideCriticalSystemApps.setValue(hide);
+        updateBoolean(hideCriticalSystemApps, App.HIDE_CRITICAL_SYSTEM_APPS, hide);
     }
 
     public void setShowAppsPkgName(boolean show) {
-        App.settings.edit().putBoolean(App.SHOW_PKG_NAME, show).apply();
-        showAppsPkgName.setValue(show);
+        updateBoolean(showAppsPkgName, App.SHOW_PKG_NAME, show);
     }
 
     public void setClickToAppInfo(boolean click) {
-        App.settings.edit().putBoolean(App.CLICK_TO_APP_INFO, click).apply();
-        clickToAppInfo.setValue(click);
+        updateBoolean(clickToAppInfo, App.CLICK_TO_APP_INFO, click);
     }
 
     public void setLongClickToMenu(boolean longClick) {
-        App.settings.edit().putBoolean(App.LONG_CLICK_TO_MENU, longClick).apply();
-        longClickToMenu.setValue(longClick);
+        updateBoolean(longClickToMenu, App.LONG_CLICK_TO_MENU, longClick);
     }
 
     public void setShowScrollAnimation(boolean show) {
-        App.settings.edit().putBoolean(App.SHOW_SCROLL_ANIMATION, show).apply();
-        showScrollAnimation.setValue(show);
+        updateBoolean(showScrollAnimation, App.SHOW_SCROLL_ANIMATION, show);
     }
 
     public void setScreenOffAutoKill(boolean screenOff) {
+        if (Objects.equals(screenOffAutoKill.getValue(), screenOff)) return;
         App.settings.edit().putBoolean(App.SCREEN_OFF_AUTO_KILL, screenOff).apply();
         screenOffAutoKill.setValue(screenOff);
+        if (screenOff)
+            AutoKillHelper.enableScreenOffKill();
+        else
+            AutoKillHelper.disableScreenOffKill();
     }
 
     public void setScreenOffAutoKillDelay(int delay) {
-        App.settings.edit().putInt(App.SCREEN_OFF_AUTO_KILL_DELAY, delay).apply();
-        screenOffAutoKillDelay.setValue(delay);
+        updateInt(screenOffAutoKillDelay, App.SCREEN_OFF_AUTO_KILL_DELAY, delay);
     }
 
     public void setScheduledAutoKill(boolean isScheduled) {
+        if (Objects.equals(scheduledAutoKill.getValue(), isScheduled)) return;
         App.settings.edit().putBoolean(App.SCHEDULED_AUTO_KILL, isScheduled).apply();
         AutoKillHelper.onScheduledSettingsChanged(isScheduled);
         scheduledAutoKill.setValue(isScheduled);
     }
 
     public void setScheduledAutoKillTime(int time) {
+        if (Objects.equals(scheduledAutoKillTime.getValue(), time)) return;
         int hour = time / 2;
         int minute = (time % 2 == 0) ? 0 : 30;
         App.settings.edit()

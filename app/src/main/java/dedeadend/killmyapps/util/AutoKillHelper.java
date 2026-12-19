@@ -14,7 +14,6 @@ import java.util.function.BooleanSupplier;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.data.Killer;
-import dedeadend.killmyapps.model.AppInfo;
 import dedeadend.killmyapps.receiver.AutoKillReceiver;
 import dedeadend.killmyapps.service.AutoKillService;
 
@@ -63,12 +62,12 @@ public class AutoKillHelper {
     }
 
     private static void executeKill(BooleanSupplier canStart, Runnable onComplete) {
-        App.executorService.execute(() -> {
+        App.killExecutorService.execute(() -> {
             try {
                 if (canStart.getAsBoolean()) {
-                    List<AppInfo> apps = AppListHelper.getFilteredAppsList(App.context, true);
-                    if (!apps.isEmpty())
-                        Killer.killListOfApps(apps);
+                    List<String> packages = AppListHelper.getFilteredPackageNames(App.context, true);
+                    if (!packages.isEmpty())
+                        Killer.killListOfPackages(packages);
                 }
             } finally {
                 if (onComplete != null)

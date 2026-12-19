@@ -15,10 +15,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.cardview.widget.CardView;
 import androidx.fragment.app.Fragment;
-import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import java.util.List;
 
@@ -35,7 +33,27 @@ public class HomeFragment extends Fragment {
     private HomeRecyclerViewAdapter adapter;
     private CardView searchLayout;
     private EditText searchEditText;
+    private boolean killAllInProgress;
+    private Boolean lastEmptyState;
 
+    private final TextWatcher searchWatcher = new TextWatcher() {
+        @Override
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        }
+
+        @Override
+        public void onTextChanged(CharSequence s, int start, int before, int count) {
+            if (adapter != null) {
+                adapter.filterList(s.toString());
+            }
+        }
+
+        @Override
+        public void afterTextChanged(Editable s) {
+        }
+    };
+
+    @Override
     public View onCreateView(@NonNull LayoutInflater inflater,
                              ViewGroup container, Bundle savedInstanceState) {
         homeViewModel = new ViewModelProvider(this).get(HomeViewModel.class);
@@ -46,138 +64,35 @@ public class HomeFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        binding.homeRecyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
-        if (App.isFirstRun) {
-            InfoDialog infoDialog = new InfoDialog(getContext());
-            infoDialog.show();
-            App.isFirstRun = false;
-        }
-    }
+        binding.homeRecyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.homeRecyclerView.setHasFixedSize(true);
+        binding.homeRecyclerView.setItemViewCacheSize(12);
 
-    @Override
-    public void onStart() {
-        super.onStart();
-        searchLayout = ((MainActivity) requireActivity()).getSearchLayout();
-        searchEditText = ((MainActivity) requireActivity()).getSearchEditText();
-        setObservers();
-        setListeners();
-    }
-
-    @Override
-    public void onResume() {
-        super.onResume();
-        homeViewModel.refreshList();
-        searchEditText.setText("");
-    }
-
-    @Override
-    public void onStop() {
-        super.onStop();
-        homeViewModel.clearList();
-        searchLayout.setVisibility(View.GONE);
-    }
-
-    @Override
-    public void onDestroyView() {
-        super.onDestroyView();
-        homeViewModel.getAppsList().removeObservers(getViewLifecycleOwner());
-        binding = null;
-    }
-
-    private void setObservers() {
-        homeViewModel.getAppsList().observe(getViewLifecycleOwner(), new Observer<List<AppInfo>>() {
-            @Override
-            public void onChanged(List<AppInfo> appInfos) {
-                setAdapter();
-                if (appInfos.isEmpty()) {
-                    binding.allDead.setAlpha(0f);
-                    binding.allDead.animate().alpha(1f).setDuration(3000L).setStartDelay(1000L).start();
-                    binding.killAllBtn.setVisibility(View.GONE);
-                    searchLayout.setVisibility(View.GONE);
-                    binding.allDead.setVisibility(View.VISIBLE);
-                } else {
-                    binding.killAllBtn.setAlpha(0f);
-                    searchLayout.setAlpha(0f);
-                    binding.killAllBtn.animate().alpha(1f).setDuration(400L).start();
-                    searchLayout.animate().alpha(1f).setDuration(400L).start();
-                    binding.allDead.setVisibility(View.GONE);
-                    binding.killAllBtn.setVisibility(View.VISIBLE);
-                    searchLayout.setVisibility(View.VISIBLE);
-                }
-            }
-        });
-    }
-
-    private void setListeners() {
-        binding.refreshLayout.setOnRefreshListener(new SwipeRefreshLayout.OnRefreshListener() {
-            @Override
-            public void onRefresh() {
-                homeViewModel.refreshList();
-                binding.refreshLayout.setRefreshing(false);
-            }
-        });
-        binding.killAllBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(200L).withEndAction(() ->
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(200L).start()
-                ).start();
-                CapsuleToast capsuleToast = CapsuleToast.showLoading(getActivity(), "Killing...");
-                homeViewModel.onKillAllAppsClicked(new HomeViewModel.OnResultListener() {
-                    @Override
-                    public void onKillSuccessfully(int count) {
-                        if (count == 1)
-                            capsuleToast.updateSuccess("1 app is dead");
-                        else
-                            capsuleToast.updateSuccess(count + " apps are dead");
-                    }
-
-                    @Override
-                    public void onKillFailed() {
-                        capsuleToast.updateError("Failed");
-                        InfoDialog infoDialog = new InfoDialog(getContext());
-                        infoDialog.show();
-                    }
-                });
-            }
-        });
-
-        searchEditText.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void afterTextChanged(Editable s) {
-            }
-
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (adapter != null)
-                    adapter.filterList(s.toString());
-            }
-        });
-    }
-
-
-    private void setAdapter() {
-        adapter = new HomeRecyclerViewAdapter(homeViewModel.getAppsList().getValue(), new HomeRecyclerViewAdapter.onItemClickListener() {
+        adapter = new HomeRecyclerViewAdapter(new HomeRecyclerViewAdapter.OnItemClickListener() {
             @Override
             public void onKillButtonClicked(String pkgName, String name) {
                 CapsuleToast capsuleToast = CapsuleToast.showLoading(getActivity(), "Killing...");
                 homeViewModel.onKillSingleAppClicked(pkgName, new HomeViewModel.OnResultListener() {
                     @Override
                     public void onKillSuccessfully(int count) {
+                        if (binding == null || !isAdded()) return;
                         adapter.itemKilled(pkgName);
-                        capsuleToast.updateSuccess("\"" + name + "\" is dead");
-                        homeViewModel.checkForRefresh();
+                        if (capsuleToast != null) {
+                            capsuleToast.updateSuccess("\"" + name + "\" is dead");
+                        }
+                        if (adapter.getTotalCount() == 0) {
+                            updateEmptyState(true);
+                            homeViewModel.checkForRefresh();
+                        }
                     }
 
                     @Override
                     public void onKillFailed() {
-                        capsuleToast.updateError("Failed");
-                        InfoDialog infoDialog = new InfoDialog(getContext());
-                        infoDialog.show();
+                        if (binding == null || !isAdded()) return;
+                        if (capsuleToast != null) {
+                            capsuleToast.updateError("Failed");
+                        }
+                        new InfoDialog(requireContext()).show();
                     }
                 });
             }
@@ -185,11 +100,135 @@ public class HomeFragment extends Fragment {
             @Override
             public void onAppInfoLongClicked(View v, String pkgName) {
                 ClipboardManager clipboardManager = (ClipboardManager) App.context.getSystemService(Context.CLIPBOARD_SERVICE);
-                ClipData clipData = ClipData.newPlainText("pkgName", pkgName);
-                clipboardManager.setPrimaryClip(clipData);
-                CapsuleToast.showInfo(getActivity(), "package name copied to clipboard");
+                if (clipboardManager != null) {
+                    clipboardManager.setPrimaryClip(ClipData.newPlainText("pkgName", pkgName));
+                    CapsuleToast.showInfo(getActivity(), "package name copied to clipboard");
+                }
             }
         });
-        binding.homeRecyclerView.swapAdapter(adapter, true);
+        binding.homeRecyclerView.setAdapter(adapter);
+
+        homeViewModel.getAppsList().observe(getViewLifecycleOwner(), this::onAppsListChanged);
+        setListeners();
+
+        if (App.isFirstRun) {
+            App.isFirstRun = false;
+            new InfoDialog(requireContext()).show();
+        }
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        MainActivity mainActivity = (MainActivity) requireActivity();
+        searchLayout = mainActivity.getSearchLayout();
+        searchEditText = mainActivity.getSearchEditText();
+        searchEditText.addTextChangedListener(searchWatcher);
+        lastEmptyState = null;
+        List<AppInfo> current = homeViewModel.getAppsList().getValue();
+        if (current != null) {
+            updateEmptyState(current.isEmpty());
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (searchEditText != null && searchEditText.length() > 0) {
+            searchEditText.setText("");
+        }
+        homeViewModel.refreshList(false);
+    }
+
+    @Override
+    public void onStop() {
+        if (searchEditText != null) {
+            searchEditText.removeTextChangedListener(searchWatcher);
+        }
+        if (searchLayout != null) {
+            searchLayout.animate().cancel();
+            searchLayout.setVisibility(View.GONE);
+        }
+        if (binding != null) {
+            binding.allDead.animate().cancel();
+            binding.killAllBtn.animate().cancel();
+        }
+        super.onStop();
+    }
+
+    @Override
+    public void onDestroyView() {
+        adapter = null;
+        binding = null;
+        super.onDestroyView();
+    }
+
+    private void onAppsListChanged(List<AppInfo> appInfos) {
+        if (binding == null || adapter == null) return;
+        adapter.submitList(appInfos);
+        updateEmptyState(appInfos == null || appInfos.isEmpty());
+    }
+
+    private void updateEmptyState(boolean isEmpty) {
+        if (binding == null || searchLayout == null) return;
+        if (lastEmptyState != null && lastEmptyState == isEmpty) return;
+        lastEmptyState = isEmpty;
+
+        binding.allDead.animate().cancel();
+        binding.killAllBtn.animate().cancel();
+        searchLayout.animate().cancel();
+
+        if (isEmpty) {
+            binding.killAllBtn.setVisibility(View.GONE);
+            searchLayout.setVisibility(View.GONE);
+            binding.allDead.setAlpha(0f);
+            binding.allDead.setVisibility(View.VISIBLE);
+            binding.allDead.animate().alpha(1f).setDuration(800L).setStartDelay(200L).start();
+        } else {
+            binding.allDead.setVisibility(View.GONE);
+            binding.killAllBtn.setAlpha(0f);
+            searchLayout.setAlpha(0f);
+            binding.killAllBtn.setVisibility(View.VISIBLE);
+            searchLayout.setVisibility(View.VISIBLE);
+            binding.killAllBtn.animate().alpha(1f).setDuration(250L).start();
+            searchLayout.animate().alpha(1f).setDuration(250L).start();
+        }
+    }
+
+    private void setListeners() {
+        binding.refreshLayout.setOnRefreshListener(() -> {
+            homeViewModel.refreshList(true);
+            binding.refreshLayout.setRefreshing(false);
+        });
+
+        binding.killAllBtn.setOnClickListener(v -> {
+            if (killAllInProgress) return;
+            killAllInProgress = true;
+            v.animate().cancel();
+            v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(120L).withEndAction(() ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+            ).start();
+            CapsuleToast capsuleToast = CapsuleToast.showLoading(getActivity(), "Killing...");
+            homeViewModel.onKillAllAppsClicked(new HomeViewModel.OnResultListener() {
+                @Override
+                public void onKillSuccessfully(int count) {
+                    killAllInProgress = false;
+                    if (binding == null || !isAdded()) return;
+                    if (capsuleToast != null) {
+                        capsuleToast.updateSuccess(count == 1 ? "1 app is dead" : count + " apps are dead");
+                    }
+                }
+
+                @Override
+                public void onKillFailed() {
+                    killAllInProgress = false;
+                    if (binding == null || !isAdded()) return;
+                    if (capsuleToast != null) {
+                        capsuleToast.updateError("Failed");
+                    }
+                    new InfoDialog(requireContext()).show();
+                }
+            });
+        });
     }
 }

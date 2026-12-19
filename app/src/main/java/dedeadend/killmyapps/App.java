@@ -16,9 +16,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import dedeadend.killmyapps.data.Database;
+import dedeadend.killmyapps.util.AppListHelper;
 import dedeadend.killmyapps.util.AutoKillHelper;
 
 public class App extends Application {
+
+    public static final String PACKAGE_NAME = "dedeadend.killmyapps";
 
     public static final String THEME_MODE = "themeMode";
     public static final String KILLER_MODE = "killerMode";
@@ -44,34 +47,51 @@ public class App extends Application {
     public static final String SCHEDULED_AUTO_KILL_MINUTE = "scheduledTimeAutoKillMinute";
     public static final String SCHEDULED_AUTO_KILL_DATE = "scheduledTimeAutoKillDate";
 
-    public static Database database;
+    public static volatile Database database;
     public static SharedPreferences settings;
     public static Context context;
+    /** Pool for fast non-blocking DB, PackageManager, and backup I/O so UI never stalls behind shell commands. */
     public static ExecutorService executorService;
+    /** Serialized single-thread executor dedicated to root/Shizuku shell and kill operations. */
+    public static ExecutorService killExecutorService;
     public static Handler handler;
-    public static boolean isFirstRun;
+    public static volatile boolean isFirstRun;
 
     @Override
     public void onCreate() {
         super.onCreate();
-        database = Room.databaseBuilder(this, Database.class, "database").build();
-        settings = getSharedPreferences("settings", MODE_PRIVATE);
         context = getApplicationContext();
-        executorService = Executors.newSingleThreadExecutor();
+        settings = getSharedPreferences("settings", MODE_PRIVATE);
+        // Apply night mode before MainActivity inflates to avoid cold-boot recreation & flash.
+        setAppThemeMode();
+        database = Room.databaseBuilder(context, Database.class, "database").build();
+        executorService = Executors.newFixedThreadPool(2);
+        killExecutorService = Executors.newSingleThreadExecutor();
         handler = new Handler(Looper.getMainLooper());
         isFirstRun = settings.getBoolean("isFirstRun", true);
         if (isFirstRun)
             settings.edit().putBoolean("isFirstRun", false).apply();
     }
 
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            AppListHelper.clearCaches();
+        }
+    }
+
     public static void setAppThemeMode() {
-        int themeMode = App.settings.getInt(App.THEME_MODE, 0);
-        if (themeMode == 0)
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
-        else if (themeMode == 1)
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
+        int themeMode = settings.getInt(THEME_MODE, 0);
+        int desiredMode;
+        if (themeMode == 1)
+            desiredMode = AppCompatDelegate.MODE_NIGHT_NO;
         else if (themeMode == 2)
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+            desiredMode = AppCompatDelegate.MODE_NIGHT_YES;
+        else
+            desiredMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+        if (AppCompatDelegate.getDefaultNightMode() != desiredMode)
+            AppCompatDelegate.setDefaultNightMode(desiredMode);
     }
 
     public static void initAutoKillServices() {
@@ -87,8 +107,9 @@ public class App extends Application {
                 AutoKillHelper.enableScreenOffKill();
             else
                 AutoKillHelper.disableScreenOffKill();
-        } else
+        } else {
             AutoKillHelper.disableScreenOffKill();
+        }
         if (settings.getBoolean(SCHEDULED_AUTO_KILL, false))
             AutoKillHelper.initializeScheduledKill();
         else

@@ -5,80 +5,90 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Drawable;
 import android.provider.AlarmClock;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.telecom.TelecomManager;
+import android.util.LruCache;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.model.AppInfo;
 import dedeadend.killmyapps.model.PKGName;
 
 public class AppListHelper {
+
+    private static final int ICON_CACHE_SIZE = 200;
+    private static final LruCache<String, Drawable.ConstantState> ICON_CACHE = new LruCache<>(ICON_CACHE_SIZE);
+    private static final ConcurrentHashMap<String, String> LABEL_CACHE = new ConcurrentHashMap<>();
+
+    public static void clearCaches() {
+        ICON_CACHE.evictAll();
+        LABEL_CACHE.clear();
+    }
+
     public static List<AppInfo> getAppsList(Context context, boolean forceHideKillMyApps) {
-        int listMode = App.settings.getInt(App.LIST_MODE, 0);
-        boolean hideKillMyApps = App.settings.getBoolean(App.HIDE_KILL_MY_APPS, true) || forceHideKillMyApps;
-        boolean hideDefaultLauncher = App.settings.getBoolean(App.HIDE_DEFAULT_LAUNCHER, true);
-        boolean hideDefaultAlarm = App.settings.getBoolean(App.HIDE_DEFAULT_ALARM, true);
-        boolean hideDefaultKeyboard = App.settings.getBoolean(App.HIDE_DEFAULT_KEYBOARD, true);
-        boolean hideDefaultDialer = App.settings.getBoolean(App.HIDE_DEFAULT_DIALER, true);
-        boolean hideDefaultSms = App.settings.getBoolean(App.HIDE_DEFAULT_SMS, true);
-        boolean hideCriticalPackages = App.settings.getBoolean(App.HIDE_CRITICAL_SYSTEM_APPS, true);
+        return getAppsList(context, forceHideKillMyApps, false);
+    }
 
-        PackageManager pm = context.getPackageManager();
-        List<ApplicationInfo> applications = pm.getInstalledApplications(PackageManager.GET_META_DATA);
-
-        String launcherPkg = hideDefaultLauncher ? getLauncherPkgName(context) : "";
-        String alarmPkg = hideDefaultAlarm ? getAlarmPkgName(context) : "";
-        String keyboardPkg = hideDefaultKeyboard ? getDefaultKeyboardPkgName(context) : "";
-        String dialerPkg = hideDefaultDialer ? getDefaultDialerPkgName(context) : "";
-        String smsPkg = hideDefaultSms ? getDefaultSmsPkgName(context) : "";
-
-        Set<String> launcherPkgNames = new HashSet<>();
-        if (listMode == 1) {
-            Intent intent = new Intent(Intent.ACTION_MAIN, null);
-            intent.addCategory(Intent.CATEGORY_LAUNCHER);
-            List<ResolveInfo> launcherApps = pm.queryIntentActivities(intent, 0);
-            for (ResolveInfo resolveInfo : launcherApps) {
-                launcherPkgNames.add(resolveInfo.activityInfo.packageName);
-            }
-        }
-
-        applications.removeIf(app -> {
-            String pkgName = app.packageName;
-            boolean shouldRemove = false;
-            if (listMode == 0)
-                shouldRemove = (app.flags & ApplicationInfo.FLAG_SYSTEM) == ApplicationInfo.FLAG_SYSTEM;
-            else if (listMode == 1)
-                shouldRemove = !launcherPkgNames.contains(pkgName);
-
-            return shouldRemove
-                    || (hideCriticalPackages && CRITICAL_PACKAGES.contains(pkgName))
-                    || (hideDefaultLauncher && pkgName.equals(launcherPkg))
-                    || (hideDefaultAlarm && pkgName.equals(alarmPkg))
-                    || (hideDefaultKeyboard && pkgName.equals(keyboardPkg))
-                    || (hideDefaultDialer && pkgName.equals(dialerPkg))
-                    || (hideDefaultSms && pkgName.equals(smsPkg))
-                    || (hideKillMyApps && pkgName.equals("dedeadend.killmyapps"));
-        });
-
-        return AppInfo.utils.applicationInfoList2AppInfoList(context, applications);
+    public static List<AppInfo> getAppsList(Context context, boolean forceHideKillMyApps, boolean forceRefreshCache) {
+        if (forceRefreshCache) clearCaches();
+        List<ApplicationInfo> applications = queryFilteredApplications(context, forceHideKillMyApps, false, false);
+        return buildAppInfoList(context, applications);
     }
 
     public static List<AppInfo> getFilteredAppsList(Context context, boolean forceHideKillMyApps) {
-        List<PKGName> excludedList = App.database.excludedPkgDao().getAll();
-        Set<String> selectionListHash = new HashSet<>();
-        for (PKGName pkgName : excludedList)
-            selectionListHash.add(pkgName.name);
+        return getFilteredAppsList(context, forceHideKillMyApps, false);
+    }
+
+    public static List<AppInfo> getFilteredAppsList(Context context, boolean forceHideKillMyApps, boolean forceRefreshCache) {
+        if (forceRefreshCache) clearCaches();
+        List<ApplicationInfo> applications = queryFilteredApplications(context, forceHideKillMyApps, true, true);
+        return buildAppInfoList(context, applications);
+    }
+
+    /**
+     * Fast path for kill engine, widgets, QS tiles, and auto-kill services:
+     * returns only target package names without loading labels or icon drawables.
+     */
+    public static List<String> getFilteredPackageNames(Context context, boolean forceHideKillMyApps) {
+        List<ApplicationInfo> applications = queryFilteredApplications(context, forceHideKillMyApps, true, true);
+        List<String> packageNames = new ArrayList<>(applications.size());
+        for (ApplicationInfo app : applications) {
+            packageNames.add(app.packageName);
+        }
+        return packageNames;
+    }
+
+    private static List<ApplicationInfo> queryFilteredApplications(
+            Context context,
+            boolean forceHideKillMyApps,
+            boolean runningOnly,
+            boolean applySelection
+    ) {
+        Set<String> selectionListHash = Collections.emptySet();
+        int selectionMode = 0;
+        if (applySelection) {
+            selectionMode = App.settings.getInt(App.SELECTION_MODE, 0);
+            List<PKGName> excludedList = App.database.excludedPkgDao().getAll();
+            if (!excludedList.isEmpty()) {
+                selectionListHash = new HashSet<>(excludedList.size() * 2);
+                for (PKGName pkgName : excludedList) {
+                    selectionListHash.add(pkgName.name);
+                }
+            }
+        }
 
         int listMode = App.settings.getInt(App.LIST_MODE, 0);
-        int selectionMode = App.settings.getInt(App.SELECTION_MODE, 0);
-        boolean hideKillMyApps = App.settings.getBoolean(App.HIDE_KILL_MY_APPS, true) || forceHideKillMyApps;
+        boolean hideKillMyApps = forceHideKillMyApps || App.settings.getBoolean(App.HIDE_KILL_MY_APPS, true);
         boolean hideDefaultLauncher = App.settings.getBoolean(App.HIDE_DEFAULT_LAUNCHER, true);
         boolean hideDefaultAlarm = App.settings.getBoolean(App.HIDE_DEFAULT_ALARM, true);
         boolean hideDefaultKeyboard = App.settings.getBoolean(App.HIDE_DEFAULT_KEYBOARD, true);
@@ -87,57 +97,121 @@ public class AppListHelper {
         boolean hideCriticalPackages = App.settings.getBoolean(App.HIDE_CRITICAL_SYSTEM_APPS, true);
 
         PackageManager pm = context.getPackageManager();
-        List<ApplicationInfo> applications = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+        // Flags = 0 avoids deserializing every app's manifest <meta-data> Bundle over Binder IPC.
+        List<ApplicationInfo> applications = pm.getInstalledApplications(0);
 
-        String launcherPkg = hideDefaultLauncher ? getLauncherPkgName(context) : "";
-        String alarmPkg = hideDefaultAlarm ? getAlarmPkgName(context) : "";
+        String launcherPkg = hideDefaultLauncher ? getLauncherPkgName(context, pm) : "";
+        String alarmPkg = hideDefaultAlarm ? getAlarmPkgName(pm) : "";
         String keyboardPkg = hideDefaultKeyboard ? getDefaultKeyboardPkgName(context) : "";
         String dialerPkg = hideDefaultDialer ? getDefaultDialerPkgName(context) : "";
         String smsPkg = hideDefaultSms ? getDefaultSmsPkgName(context) : "";
 
-        Set<String> launcherPkgNames = new HashSet<>();
+        Set<String> launcherPkgNames = Collections.emptySet();
         if (listMode == 1) {
             Intent intent = new Intent(Intent.ACTION_MAIN, null);
             intent.addCategory(Intent.CATEGORY_LAUNCHER);
             List<ResolveInfo> launcherApps = pm.queryIntentActivities(intent, 0);
+            launcherPkgNames = new HashSet<>(launcherApps.size() * 2);
             for (ResolveInfo resolveInfo : launcherApps) {
-                launcherPkgNames.add(resolveInfo.activityInfo.packageName);
+                if (resolveInfo.activityInfo != null) {
+                    launcherPkgNames.add(resolveInfo.activityInfo.packageName);
+                }
             }
         }
 
-        applications.removeIf(app -> {
+        List<ApplicationInfo> result = new ArrayList<>(applications.size());
+        for (ApplicationInfo app : applications) {
+            if (runningOnly && (app.flags & ApplicationInfo.FLAG_STOPPED) != 0)
+                continue;
+
             String pkgName = app.packageName;
-            boolean shouldRemove = (app.flags & ApplicationInfo.FLAG_STOPPED) == ApplicationInfo.FLAG_STOPPED;
-            if (listMode == 0)
-                shouldRemove = shouldRemove || (app.flags & ApplicationInfo.FLAG_SYSTEM) == ApplicationInfo.FLAG_SYSTEM;
-            else if (listMode == 1)
-                shouldRemove = shouldRemove || !launcherPkgNames.contains(pkgName);
+            if (listMode == 0) {
+                if ((app.flags & ApplicationInfo.FLAG_SYSTEM) != 0)
+                    continue;
+            } else if (listMode == 1) {
+                if (!launcherPkgNames.contains(pkgName))
+                    continue;
+            }
 
-            return shouldRemove
-                    || (selectionMode == 0 && selectionListHash.contains(pkgName))
-                    || (selectionMode == 1 && !selectionListHash.contains(pkgName))
-                    || (hideCriticalPackages && CRITICAL_PACKAGES.contains(pkgName))
-                    || (hideDefaultLauncher && pkgName.equals(launcherPkg))
-                    || (hideDefaultAlarm && pkgName.equals(alarmPkg))
-                    || (hideDefaultKeyboard && pkgName.equals(keyboardPkg))
-                    || (hideDefaultDialer && pkgName.equals(dialerPkg))
-                    || (hideDefaultSms && pkgName.equals(smsPkg))
-                    || (hideKillMyApps && pkgName.equals("dedeadend.killmyapps"));
-        });
+            if (applySelection) {
+                if (selectionMode == 0 && selectionListHash.contains(pkgName))
+                    continue;
+                if (selectionMode == 1 && !selectionListHash.contains(pkgName))
+                    continue;
+            }
 
-        return AppInfo.utils.applicationInfoList2AppInfoList(context, applications);
+            if (hideKillMyApps && App.PACKAGE_NAME.equals(pkgName))
+                continue;
+            if (hideCriticalPackages && CRITICAL_PACKAGES.contains(pkgName))
+                continue;
+            if (hideDefaultLauncher && pkgName.equals(launcherPkg))
+                continue;
+            if (hideDefaultAlarm && pkgName.equals(alarmPkg))
+                continue;
+            if (hideDefaultKeyboard && pkgName.equals(keyboardPkg))
+                continue;
+            if (hideDefaultDialer && pkgName.equals(dialerPkg))
+                continue;
+            if (hideDefaultSms && pkgName.equals(smsPkg))
+                continue;
+
+            result.add(app);
+        }
+        return result;
+    }
+
+    private static List<AppInfo> buildAppInfoList(Context context, List<ApplicationInfo> applications) {
+        PackageManager pm = context.getPackageManager();
+        android.content.res.Resources res = context.getResources();
+        List<AppInfo> appsList = new ArrayList<>(applications.size());
+
+        for (ApplicationInfo app : applications) {
+            String pkg = app.packageName;
+
+            String label = LABEL_CACHE.get(pkg);
+            if (label == null) {
+                CharSequence loaded = app.loadLabel(pm);
+                label = loaded != null ? loaded.toString() : pkg;
+                LABEL_CACHE.put(pkg, label);
+            }
+
+            Drawable icon = null;
+            Drawable.ConstantState state = ICON_CACHE.get(pkg);
+            if (state != null) {
+                icon = state.newDrawable(res);
+            } else {
+                icon = app.loadIcon(pm);
+                if (icon != null) {
+                    Drawable.ConstantState newState = icon.getConstantState();
+                    if (newState != null) {
+                        ICON_CACHE.put(pkg, newState);
+                    }
+                }
+            }
+
+            appsList.add(new AppInfo(label, pkg, icon));
+        }
+        return appsList;
     }
 
     public static String getLauncherPkgName(Context context) {
+        return getLauncherPkgName(context, context.getPackageManager());
+    }
+
+    private static String getLauncherPkgName(Context context, PackageManager pm) {
         Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(Intent.CATEGORY_HOME);
-        ResolveInfo resolveInfo = context.getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
-        return resolveInfo != null ? resolveInfo.activityInfo.packageName : "";
+        ResolveInfo resolveInfo = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+        return (resolveInfo != null && resolveInfo.activityInfo != null) ? resolveInfo.activityInfo.packageName : "";
     }
 
     public static String getAlarmPkgName(Context context) {
+        return getAlarmPkgName(context.getPackageManager());
+    }
+
+    private static String getAlarmPkgName(PackageManager pm) {
         Intent intent = new Intent(AlarmClock.ACTION_SET_ALARM);
-        ResolveInfo resolveInfo = context.getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+        ResolveInfo resolveInfo = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
         return (resolveInfo != null && resolveInfo.activityInfo != null) ? resolveInfo.activityInfo.packageName : "";
     }
 
@@ -146,22 +220,27 @@ public class AppListHelper {
                 context.getContentResolver(),
                 Settings.Secure.DEFAULT_INPUT_METHOD
         );
-        if (defaultIME != null && defaultIME.contains("/")) {
-            return defaultIME.split("/")[0];
+        if (defaultIME != null) {
+            int slash = defaultIME.indexOf('/');
+            if (slash > 0) {
+                return defaultIME.substring(0, slash);
+            }
         }
         return "";
     }
 
     public static String getDefaultDialerPkgName(Context context) {
         TelecomManager telecomManager = (TelecomManager) context.getSystemService(Context.TELECOM_SERVICE);
-        return telecomManager != null ? telecomManager.getDefaultDialerPackage() : "";
+        String pkg = telecomManager != null ? telecomManager.getDefaultDialerPackage() : null;
+        return pkg != null ? pkg : "";
     }
 
     public static String getDefaultSmsPkgName(Context context) {
-        return Telephony.Sms.getDefaultSmsPackage(context);
+        String pkg = Telephony.Sms.getDefaultSmsPackage(context);
+        return pkg != null ? pkg : "";
     }
 
-    public static final Set<String> CRITICAL_PACKAGES = new HashSet<>(Arrays.asList(
+    public static final Set<String> CRITICAL_PACKAGES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             // === AOSP Core ===
             "android",
             "com.android.systemui",
@@ -202,5 +281,5 @@ public class AppListHelper {
 
             // === EMUI ===
             "com.huawei.systemmanager"
-    ));
+    )));
 }

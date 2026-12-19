@@ -4,7 +4,6 @@ import java.util.List;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.data.Killer;
-import dedeadend.killmyapps.model.AppInfo;
 
 public class QuickActionsHelper {
 
@@ -23,8 +22,8 @@ public class QuickActionsHelper {
     }
 
     public static class Result {
-        public boolean success;
-        public String status;
+        public final boolean success;
+        public final String status;
 
         public Result(boolean success, String status) {
             this.success = success;
@@ -33,15 +32,14 @@ public class QuickActionsHelper {
     }
 
     public static void runAsync(int action, Callback callback) {
-        App.executorService.execute(() -> {
+        App.killExecutorService.execute(() -> {
             Result result = null;
             try {
                 result = execute(action);
             } catch (Exception e) {
                 LogHelper.create(LogHelper.TAG_QUICK_ACTIONS, e.getMessage());
                 result = new Result(false, STATUS_FAILED);
-            }
-            finally {
+            } finally {
                 if (callback != null) {
                     final Result finalResult = result != null ? result : new Result(false, STATUS_FAILED);
                     App.handler.post(() -> callback.onComplete(finalResult));
@@ -51,16 +49,24 @@ public class QuickActionsHelper {
     }
 
     private static Result execute(int action) {
-        if (action != ACTION_KILL && action != ACTION_SLEEP && action != ACTION_COMBO)
-            return new Result(false, STATUS_FAILED);
-        if (action == ACTION_KILL || action == ACTION_COMBO) {
-            List<AppInfo> apps = AppListHelper.getFilteredAppsList(App.context, true);
-            if (!Killer.killListOfApps(apps))
+        if (action == ACTION_KILL) {
+            List<String> packages = AppListHelper.getFilteredPackageNames(App.context, true);
+            if (packages.isEmpty())
+                return new Result(true, STATUS_ALL_DEAD);
+            if (!Killer.killListOfPackages(packages))
                 return new Result(false, STATUS_FAILED);
-            if (action == ACTION_KILL)
-                return new Result(true, getDeadMessage(apps.size()));
+            return new Result(true, getDeadMessage(packages.size()));
         }
-        return Killer.sleep() ? new Result(true, STATUS_SLEPT) : new Result(false, STATUS_FAILED);
+        if (action == ACTION_COMBO) {
+            List<String> packages = AppListHelper.getFilteredPackageNames(App.context, true);
+            return Killer.killAndSleepPackages(packages)
+                    ? new Result(true, STATUS_SLEPT)
+                    : new Result(false, STATUS_FAILED);
+        }
+        if (action == ACTION_SLEEP) {
+            return Killer.sleep() ? new Result(true, STATUS_SLEPT) : new Result(false, STATUS_FAILED);
+        }
+        return new Result(false, STATUS_FAILED);
     }
 
     private static String getDeadMessage(int count) {

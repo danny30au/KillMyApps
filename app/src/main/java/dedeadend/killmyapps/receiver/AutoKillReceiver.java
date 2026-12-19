@@ -55,11 +55,12 @@ public class AutoKillReceiver extends BroadcastReceiver {
             return;
 
         Calendar scheduledTime = Calendar.getInstance();
+        long nowMillis = scheduledTime.getTimeInMillis();
         scheduledTime.set(Calendar.HOUR_OF_DAY, App.settings.getInt(App.SCHEDULED_AUTO_KILL_HOUR, 3));
         scheduledTime.set(Calendar.MINUTE, App.settings.getInt(App.SCHEDULED_AUTO_KILL_MINUTE, 30));
         scheduledTime.set(Calendar.SECOND, 0);
         scheduledTime.set(Calendar.MILLISECOND, 0);
-        if (!scheduledTime.after(Calendar.getInstance()))
+        if (scheduledTime.getTimeInMillis() <= nowMillis)
             scheduledTime.add(Calendar.DAY_OF_YEAR, 1);
 
         alarmManager.setAndAllowWhileIdle(

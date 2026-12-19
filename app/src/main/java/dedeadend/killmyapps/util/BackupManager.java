@@ -12,12 +12,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
@@ -49,23 +47,23 @@ public class BackupManager {
         if (context == null || destination == null)
             throw new IllegalArgumentException("Context and destination Uri are required.");
 
-        final String json;
+        final byte[] jsonBytes;
         try {
-            json = createBackupJson(context).toString(2);
+            jsonBytes = createBackupJson(context).toString(2).getBytes(StandardCharsets.UTF_8);
         } catch (JSONException e) {
             throw new BackupException("Could not create the backup JSON.", e);
         }
 
-        if (json.getBytes(StandardCharsets.UTF_8).length > MAX_BACKUP_BYTES)
+        if (jsonBytes.length > MAX_BACKUP_BYTES)
             throw new BackupException("The backup is too large.");
 
         OutputStream outputStream = context.getContentResolver().openOutputStream(destination, "w");
         if (outputStream == null)
             throw new IOException("Android could not open the selected destination file.");
 
-        try (BufferedWriter writer = new BufferedWriter(
-                new OutputStreamWriter(outputStream, StandardCharsets.UTF_8))) {
-            writer.write(json);
+        try (OutputStream out = outputStream) {
+            out.write(jsonBytes);
+            out.flush();
         }
     }
 
@@ -153,10 +151,10 @@ public class BackupManager {
     private static void replacePackages(List<PKGName> currentPackages, List<PKGName> newPackages) {
         App.database.runInTransaction(() -> {
             excludedPkgDao dao = App.database.excludedPkgDao();
-            for (PKGName oldPackage : currentPackages)
-                dao.delete(oldPackage);
-            for (PKGName item : newPackages)
-                dao.insert(item);
+            dao.deleteAll();
+            if (!newPackages.isEmpty()) {
+                dao.insertAll(newPackages);
+            }
         });
     }
 
@@ -397,8 +395,7 @@ public class BackupManager {
     }
 
     private static boolean isValidPackageName(String value) {
-        return !value.isEmpty() && value.length() <= 255
-                && value.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+");
+        return KillCommandHelper.isSafePackageName(value);
     }
 
     private static void putPreferenceValue(SharedPreferences.Editor editor, String key, Object value) {

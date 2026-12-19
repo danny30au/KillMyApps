@@ -1,0 +1,177 @@
+package dedeadend.killmyapps.util;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import dedeadend.killmyapps.App;
+
+/**
+ * Shared, allocation-light shell command builder and safe process runner
+ * used by Root (su), Shizuku shell, and ShizukuUserService engines.
+ */
+public final class KillCommandHelper {
+
+    public static final String CMD_SLEEP = "input keyevent 223\n";
+    private static final int DRAIN_BUFFER_SIZE = 2048;
+
+    private KillCommandHelper() {
+    }
+
+    public static final class BatchScript {
+        public final String script;
+        public final boolean killSelf;
+        public final int targetCount;
+
+        BatchScript(String script, boolean killSelf, int targetCount) {
+            this.script = script;
+            this.killSelf = killSelf;
+            this.targetCount = targetCount;
+        }
+    }
+
+    /**
+     * Fast, regex-free package name validation to prevent malformed or unsafe shell arguments.
+     */
+    public static boolean isSafePackageName(String pkg) {
+        if (pkg == null) return false;
+        int len = pkg.length();
+        if (len < 3 || len > 255) return false;
+
+        boolean hasDot = false;
+        boolean prevDot = true;
+        for (int i = 0; i < len; i++) {
+            char c = pkg.charAt(i);
+            if (c == '.') {
+                if (prevDot) return false;
+                hasDot = true;
+                prevDot = true;
+            } else if ((c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '_') {
+                prevDot = false;
+            } else {
+                return false;
+            }
+        }
+        return hasDot && !prevDot;
+    }
+
+    public static String buildSingleKillScript(String pkgName, int level) {
+        if (!isSafePackageName(pkgName)) return null;
+        StringBuilder sb = new StringBuilder(96);
+        appendKillCommands(sb, pkgName, level, false);
+        sb.append("exit $?\n");
+        return sb.toString();
+    }
+
+    public static BatchScript buildBatchScript(List<String> packages, int level, boolean includeSleep) {
+        if (packages == null || packages.isEmpty()) {
+            String script = includeSleep ? CMD_SLEEP + "exit $?\n" : "";
+            return new BatchScript(script, false, 0);
+        }
+
+        int estimatedPerPkg = (level == 2) ? 120 : (level == 0 ? 72 : 40);
+        StringBuilder sb = new StringBuilder(packages.size() * estimatedPerPkg + 32);
+        boolean killSelf = false;
+        int count = 0;
+
+        for (int i = 0, size = packages.size(); i < size; i++) {
+            String pkg = packages.get(i);
+            if (App.PACKAGE_NAME.equals(pkg)) {
+                killSelf = true;
+                continue;
+            }
+            if (!isSafePackageName(pkg)) continue;
+            appendKillCommands(sb, pkg, level, true);
+            count++;
+        }
+
+        if (includeSleep) {
+            sb.append(CMD_SLEEP);
+        }
+        if (count > 0 || includeSleep) {
+            sb.append("exit\n");
+        }
+        return new BatchScript(sb.toString(), killSelf, count);
+    }
+
+    /**
+     * Appends kill commands using `cmd activity` directly to skip spawning the `/system/bin/am`
+     * shell wrapper script for every package.
+     */
+    private static void appendKillCommands(StringBuilder sb, String pkgName, int level, boolean tolerateSuspendFailure) {
+        switch (level) {
+            case 0:
+                sb.append("cmd activity kill ").append(pkgName).append('\n');
+                sb.append("am set-inactive ").append(pkgName).append(" true\n");
+                break;
+
+            case 2:
+                sb.append("cmd activity force-stop ").append(pkgName).append('\n');
+                sb.append("cmd package suspend ").append(pkgName)
+                        .append(" 2>/dev/null && cmd package unsuspend ").append(pkgName)
+                        .append(" 2>/dev/null");
+                if (tolerateSuspendFailure) {
+                    sb.append(" || true");
+                }
+                sb.append('\n');
+                break;
+
+            case 1:
+            default:
+                sb.append("cmd activity force-stop ").append(pkgName).append('\n');
+                break;
+        }
+    }
+
+    /**
+     * Writes the entire script in a single UTF-8 buffer, drains output streams to prevent
+     * pipe buffer deadlocks or SIGPIPE, and waits for completion.
+     */
+    public static int executeProcess(Process process, String script, boolean errorStreamRedirected)
+            throws IOException, InterruptedException {
+        try {
+            try (OutputStream os = process.getOutputStream()) {
+                os.write(script.getBytes(StandardCharsets.UTF_8));
+                os.flush();
+            }
+
+            if (errorStreamRedirected) {
+                drainQuietly(process.getInputStream());
+            } else {
+                Thread errDrainer = new Thread(() -> drainQuietly(process.getErrorStream()), "kma-err-drain");
+                errDrainer.setDaemon(true);
+                errDrainer.start();
+                drainQuietly(process.getInputStream());
+                errDrainer.join(2000L);
+            }
+
+            return process.waitFor();
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
+        }
+    }
+
+    private static void drainQuietly(InputStream is) {
+        if (is == null) return;
+        byte[] buffer = new byte[DRAIN_BUFFER_SIZE];
+        try {
+            //noinspection StatementWithEmptyBody
+            while (is.read(buffer) != -1) {
+                // Discard output to prevent blocking the child shell process.
+            }
+        } catch (IOException ignored) {
+        } finally {
+            try {
+                is.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+}

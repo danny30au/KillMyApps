@@ -1,8 +1,6 @@
 package dedeadend.killmyapps.util;
 
 import android.app.Activity;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -11,6 +9,7 @@ import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.R;
 
 public class CapsuleToast {
@@ -19,7 +18,9 @@ public class CapsuleToast {
     private final ProgressBar progressBar;
     private final ImageView iconView;
     private final TextView textView;
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable showTextRunnable = this::animateSecond;
+    private final Runnable dismissRunnable = this::dismiss;
+    private boolean dismissed;
 
     private CapsuleToast(Activity activity) {
         ViewGroup rootView = activity.findViewById(android.R.id.content);
@@ -39,15 +40,34 @@ public class CapsuleToast {
         progressBar = capsuleView.findViewById(R.id.capsule_progress);
         iconView = capsuleView.findViewById(R.id.capsule_icon);
         textView = capsuleView.findViewById(R.id.capsule_text);
+
+        capsuleView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                cancelPending();
+                capsuleView.animate().cancel();
+            }
+        });
+
         rootView.addView(capsuleView);
     }
 
+    private static boolean isActivityUsable(Activity activity) {
+        return activity != null && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
     public static void showInfo(Activity activity, String message) {
+        if (!isActivityUsable(activity)) return;
         CapsuleToast toast = new CapsuleToast(activity);
         toast.showStatic(message);
     }
 
     public static CapsuleToast showLoading(Activity activity, String message) {
+        if (!isActivityUsable(activity)) return null;
         CapsuleToast toast = new CapsuleToast(activity);
         toast.showProgress(message);
         return toast;
@@ -61,6 +81,7 @@ public class CapsuleToast {
     }
 
     public void updateSuccess(String message) {
+        if (dismissed) return;
         progressBar.setVisibility(View.GONE);
         iconView.setImageResource(R.drawable.ic_success);
         iconView.setVisibility(View.VISIBLE);
@@ -69,6 +90,7 @@ public class CapsuleToast {
     }
 
     public void updateError(String message) {
+        if (dismissed) return;
         progressBar.setVisibility(View.GONE);
         iconView.setImageResource(R.drawable.ic_fail);
         iconView.setVisibility(View.VISIBLE);
@@ -95,23 +117,29 @@ public class CapsuleToast {
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setDuration(400L)
+                .setDuration(300L)
                 .start();
-        handler.postDelayed(this::animateSecond, 600L);
+        App.handler.postDelayed(showTextRunnable, 400L);
     }
 
     private void animateSecond() {
-        textView.setVisibility(View.VISIBLE);
+        if (!dismissed) {
+            textView.setVisibility(View.VISIBLE);
+        }
     }
 
     public void dismiss() {
+        if (dismissed) return;
+        dismissed = true;
+        cancelPending();
         textView.setVisibility(View.GONE);
+        capsuleView.animate().cancel();
         capsuleView.animate()
                 .scaleX(0f)
                 .scaleY(0f)
                 .alpha(0f)
-                .setDuration(400)
-                .setStartDelay(500L)
+                .setDuration(300L)
+                .setStartDelay(300L)
                 .withEndAction(() -> {
                     ViewGroup parent = (ViewGroup) capsuleView.getParent();
                     if (parent != null)
@@ -121,6 +149,12 @@ public class CapsuleToast {
     }
 
     private void dismissWithDelay() {
-        handler.postDelayed(this::dismiss, 3000L);
+        App.handler.removeCallbacks(dismissRunnable);
+        App.handler.postDelayed(dismissRunnable, 2800L);
+    }
+
+    private void cancelPending() {
+        App.handler.removeCallbacks(showTextRunnable);
+        App.handler.removeCallbacks(dismissRunnable);
     }
 }

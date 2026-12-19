@@ -32,6 +32,8 @@ public class AutoKillService extends Service {
 
     private Runnable killRunnable;
     private PowerManager.WakeLock currentWakeLock;
+    private PowerManager powerManager;
+    private Notification foregroundNotification;
 
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
@@ -51,6 +53,9 @@ public class AutoKillService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        powerManager = (PowerManager) getSystemService(POWER_SERVICE);
+        createNotificationChannel();
+        foregroundNotification = buildNotification();
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
@@ -59,11 +64,14 @@ public class AutoKillService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        createNotificationChannel();
+        if (foregroundNotification == null) {
+            createNotificationChannel();
+            foregroundNotification = buildNotification();
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-            startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            startForeground(NOTIFICATION_ID, foregroundNotification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else
-            startForeground(NOTIFICATION_ID, buildNotification());
+            startForeground(NOTIFICATION_ID, foregroundNotification);
 
         boolean screenOffEnabled = App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false);
         boolean scheduledEnabled = App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false);
@@ -86,7 +94,6 @@ public class AutoKillService extends Service {
     }
 
     private boolean isDisplayInteractive() {
-        PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
         return powerManager == null || powerManager.isInteractive();
     }
 
@@ -105,7 +112,6 @@ public class AutoKillService extends Service {
         if (!App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false))
             return;
 
-        PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
         if (powerManager == null)
             return;
 
@@ -133,7 +139,6 @@ public class AutoKillService extends Service {
         long elapsedMillis = Math.max(0L, System.currentTimeMillis() - startedAt);
         long remainingMillis = Math.max(0L, delayMillis - elapsedMillis);
 
-        PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
         PowerManager.WakeLock wakeLock = null;
         if (powerManager != null) {
             wakeLock = powerManager.newWakeLock(

@@ -1,10 +1,13 @@
 package dedeadend.killmyapps.ui.home;
 
+import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.data.Killer;
@@ -13,90 +16,80 @@ import dedeadend.killmyapps.util.AppListHelper;
 
 public class HomeViewModel extends ViewModel {
 
-    private final MutableLiveData<List<AppInfo>> appsList;
+    private final MutableLiveData<List<AppInfo>> appsList = new MutableLiveData<>();
+    private final AtomicInteger refreshGeneration = new AtomicInteger();
 
-    public HomeViewModel() {
-        appsList = new MutableLiveData<>();
-    }
-
-    public MutableLiveData<List<AppInfo>> getAppsList() {
+    public LiveData<List<AppInfo>> getAppsList() {
         return appsList;
     }
 
     public void refreshList() {
-        App.executorService.execute(new Runnable() {
-            @Override
-            public void run() {
-                List<AppInfo> apps = AppListHelper.getFilteredAppsList(App.context, false);
-                apps.sort(AppInfo::compareTo);
+        refreshList(false);
+    }
 
-                App.handler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        appsList.setValue(apps);
-                    }
-                });
-            }
+    public void refreshList(boolean forceRefreshCache) {
+        int gen = refreshGeneration.incrementAndGet();
+        App.executorService.execute(() -> {
+            List<AppInfo> apps = AppListHelper.getFilteredAppsList(App.context, false, forceRefreshCache);
+            Collections.sort(apps);
+
+            App.handler.post(() -> {
+                if (gen == refreshGeneration.get()) {
+                    appsList.setValue(apps);
+                }
+            });
         });
     }
 
     public void checkForRefresh() {
-        if (appsList.getValue().isEmpty())
+        List<AppInfo> current = appsList.getValue();
+        if (current == null || current.isEmpty())
             refreshList();
     }
 
     public int clearList() {
-        int size = appsList.getValue() == null ? 0 : appsList.getValue().size();
+        List<AppInfo> current = appsList.getValue();
+        int size = current == null ? 0 : current.size();
+        refreshGeneration.incrementAndGet();
         appsList.setValue(new ArrayList<>());
         return size;
     }
 
-
     public void onKillAllAppsClicked(OnResultListener onResultListener) {
-        App.executorService.execute(new Runnable() {
-            @Override
-            public void run() {
-                if (appsList.getValue() != null) {
-                    if (Killer.killListOfApps(appsList.getValue())) {
-                        App.handler.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                onResultListener.onKillSuccessfully(clearList());
-                            }
-                        });
-                    } else {
-                        App.handler.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                onResultListener.onKillFailed();
-                            }
-                        });
-                    }
+        List<AppInfo> current = appsList.getValue();
+        if (current == null || current.isEmpty()) {
+            onResultListener.onKillSuccessfully(0);
+            return;
+        }
+        // Snapshot package names on caller thread to avoid races with LiveData mutations.
+        List<String> packages = new ArrayList<>(current.size());
+        for (int i = 0, size = current.size(); i < size; i++) {
+            packages.add(current.get(i).getPkgName());
+        }
+
+        App.killExecutorService.execute(() -> {
+            boolean success = Killer.killListOfPackages(packages);
+            App.handler.post(() -> {
+                if (success) {
+                    clearList();
+                    onResultListener.onKillSuccessfully(packages.size());
+                } else {
+                    onResultListener.onKillFailed();
                 }
-            }
+            });
         });
     }
 
     public void onKillSingleAppClicked(String pkgName, OnResultListener onResultListener) {
-        App.executorService.execute(new Runnable() {
-            @Override
-            public void run() {
-                if (Killer.killApp(pkgName)) {
-                    App.handler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            onResultListener.onKillSuccessfully(1);
-                        }
-                    });
+        App.killExecutorService.execute(() -> {
+            boolean success = Killer.killApp(pkgName);
+            App.handler.post(() -> {
+                if (success) {
+                    onResultListener.onKillSuccessfully(1);
                 } else {
-                    App.handler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            onResultListener.onKillFailed();
-                        }
-                    });
+                    onResultListener.onKillFailed();
                 }
-            }
+            });
         });
     }
 
