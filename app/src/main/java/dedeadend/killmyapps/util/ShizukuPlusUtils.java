@@ -59,7 +59,7 @@ public class ShizukuPlusUtils {
             return false;
 
         IBinder binder = service.asBinder();
-        return binder != null && binder.isBinderAlive() && binder.pingBinder();
+        return binder != null && binder.isBinderAlive();
     }
 
     private static boolean ensureServiceBound() {
@@ -105,19 +105,21 @@ public class ShizukuPlusUtils {
     }
 
     public static boolean killApp(String pkgName, int level) {
-        if (!ensureServiceBound())
-            return false;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (!ensureServiceBound())
+                return false;
 
-        IKillAppService service = killAppService;
-        if (service == null)
-            return false;
-        try {
-            return service.killApp(pkgName, level);
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
-            invalidateService(service);
-            return false;
+            IKillAppService service = killAppService;
+            if (service == null)
+                continue;
+            try {
+                return service.killApp(pkgName, level);
+            } catch (Exception e) {
+                LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
+                invalidateService(service);
+            }
         }
+        return false;
     }
 
     public static int killListOfPackages(List<String> packages, int level) {
@@ -134,36 +136,40 @@ public class ShizukuPlusUtils {
         if (packages.isEmpty() && !includeSleep)
             return 0;
 
-        if (!ensureServiceBound())
-            return -1;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (!ensureServiceBound())
+                return -1;
 
-        IKillAppService service = killAppService;
-        if (service == null)
-            return -1;
-        try {
-            return includeSleep
-                    ? service.killAndSleep(packages, level)
-                    : service.killListOfApps(packages, level);
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
-            invalidateService(service);
-            return -1;
+            IKillAppService service = killAppService;
+            if (service == null)
+                continue;
+            try {
+                return includeSleep
+                        ? service.killAndSleep(packages, level)
+                        : service.killListOfApps(packages, level);
+            } catch (Exception e) {
+                LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
+                invalidateService(service);
+            }
         }
+        return -1;
     }
 
     public static boolean sleep() {
-        if (!ensureServiceBound())
-            return false;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (!ensureServiceBound())
+                return false;
 
-        IKillAppService service = killAppService;
-        if (service == null)
-            return false;
-        try {
-            return service.sleep();
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
-            invalidateService(service);
-            return false;
+            IKillAppService service = killAppService;
+            if (service == null)
+                continue;
+            try {
+                return service.sleep();
+            } catch (Exception e) {
+                LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
+                invalidateService(service);
+            }
         }
+        return false;
     }
 }

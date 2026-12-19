@@ -2,6 +2,7 @@ package dedeadend.killmyapps.ui.excluded;
 
 import static android.content.Intent.FLAG_ACTIVITY_NEW_TASK;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -28,6 +29,7 @@ import java.util.Set;
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.R;
 import dedeadend.killmyapps.model.AppInfo;
+import dedeadend.killmyapps.util.KillCommandHelper;
 
 public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRecyclerViewAdapter.ViewHolder> {
 
@@ -163,7 +165,7 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
 
     @Override
     public long getItemId(int position) {
-        return displayList.get(position).getPkgName().hashCode();
+        return KillCommandHelper.fnv1a64(displayList.get(position).getPkgName());
     }
 
     @NonNull
@@ -220,7 +222,10 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                 Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                 intent.setFlags(FLAG_ACTIVITY_NEW_TASK);
                 intent.setData(Uri.parse("package:" + pkg.trim()));
-                App.context.startActivity(intent);
+                try {
+                    v.getContext().startActivity(intent);
+                } catch (ActivityNotFoundException ignored) {
+                }
             });
         }
 
@@ -268,7 +273,6 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                     .alpha(1f)
                     .setDuration(220L)
                     .setInterpolator(SCROLL_INTERPOLATOR)
-                    .withLayer()
                     .start();
         } else {
             holder.itemView.setScaleX(1f);

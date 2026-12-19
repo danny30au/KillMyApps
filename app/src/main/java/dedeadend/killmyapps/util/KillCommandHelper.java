@@ -14,8 +14,10 @@ import dedeadend.killmyapps.App;
  */
 public final class KillCommandHelper {
 
-    public static final String CMD_SLEEP = "input keyevent 223";
+    public static final String CMD_SLEEP = "cmd input keyevent 223 2>/dev/null || input keyevent 223";
     private static final int DRAIN_BUFFER_SIZE = 2048;
+    private static final long FNV1A_64_OFFSET = 0xcbf29ce484222325L;
+    private static final long FNV1A_64_PRIME = 0x100000001b3L;
 
     private KillCommandHelper() {
     }
@@ -30,6 +32,18 @@ public final class KillCommandHelper {
             this.killSelf = killSelf;
             this.targetCount = targetCount;
         }
+    }
+
+    /**
+     * Fast, zero-allocation 64-bit FNV-1a hash for collision-resistant RecyclerView stable IDs.
+     */
+    public static long fnv1a64(String value) {
+        long hash = FNV1A_64_OFFSET;
+        for (int i = 0, len = value.length(); i < len; i++) {
+            hash ^= value.charAt(i);
+            hash *= FNV1A_64_PRIME;
+        }
+        return hash;
     }
 
     /**
@@ -114,7 +128,7 @@ public final class KillCommandHelper {
         switch (level) {
             case 0:
                 sb.append("cmd activity kill ").append(pkgName).append(" || status=1\n");
-                sb.append("am set-inactive ").append(pkgName).append(" true || status=1\n");
+                sb.append("cmd activity set-inactive ").append(pkgName).append(" true || status=1\n");
                 break;
 
             case 2:

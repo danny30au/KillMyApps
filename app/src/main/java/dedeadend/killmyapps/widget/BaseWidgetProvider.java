@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import dedeadend.killmyapps.App;
+import dedeadend.killmyapps.MainActivity;
 import dedeadend.killmyapps.util.AppListHelper;
 import dedeadend.killmyapps.util.LogHelper;
 import dedeadend.killmyapps.util.QuickActionsHelper;
@@ -250,13 +251,12 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
 
             int openAppId = getOpenAppViewId();
             if (openAppId != 0) {
-                Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-                if (launchIntent != null) {
-                    PendingIntent openPendingIntent = PendingIntent.getActivity(context,
-                            classHash * 11,
-                            launchIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    views.setOnClickPendingIntent(openAppId, openPendingIntent);
-                }
+                Intent launchIntent = new Intent(context, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                PendingIntent openPendingIntent = PendingIntent.getActivity(context,
+                        classHash * 11,
+                        launchIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                views.setOnClickPendingIntent(openAppId, openPendingIntent);
             }
         }
 

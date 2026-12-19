@@ -26,7 +26,7 @@ import dedeadend.killmyapps.model.PKGName;
 
 public class AppListHelper {
 
-    private static final int ICON_CACHE_SIZE = 200;
+    private static final int ICON_CACHE_SIZE = 350;
     private static final LruCache<String, Drawable.ConstantState> ICON_CACHE = new LruCache<>(ICON_CACHE_SIZE);
     private static final ConcurrentHashMap<String, String> LABEL_CACHE = new ConcurrentHashMap<>();
 

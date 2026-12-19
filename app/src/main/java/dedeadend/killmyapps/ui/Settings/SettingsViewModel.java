@@ -1,5 +1,6 @@
 package dedeadend.killmyapps.ui.Settings;
 
+import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
@@ -195,83 +196,83 @@ public class SettingsViewModel extends ViewModel {
         scheduledAutoKillTime.setValue(time);
     }
 
-    public MutableLiveData<Integer> getThemeMode() {
+    public LiveData<Integer> getThemeMode() {
         return themeMode;
     }
 
-    public MutableLiveData<Integer> getKillerMode() {
+    public LiveData<Integer> getKillerMode() {
         return killerMode;
     }
 
-    public MutableLiveData<Integer> getKillLevel() {
+    public LiveData<Integer> getKillLevel() {
         return killLevel;
     }
 
-    public MutableLiveData<Integer> getListMode() {
+    public LiveData<Integer> getListMode() {
         return listMode;
     }
 
-    public MutableLiveData<Integer> getSelectionMode() {
+    public LiveData<Integer> getSelectionMode() {
         return selectionMode;
     }
 
-    public MutableLiveData<Boolean> getHideKillMyApps() {
+    public LiveData<Boolean> getHideKillMyApps() {
         return hideKillMyApps;
     }
 
-    public MutableLiveData<Boolean> getHideDefaultLauncher() {
+    public LiveData<Boolean> getHideDefaultLauncher() {
         return hideDefaultLauncher;
     }
 
-    public MutableLiveData<Boolean> getHideDefaultAlarm() {
+    public LiveData<Boolean> getHideDefaultAlarm() {
         return hideDefaultAlarm;
     }
 
-    public MutableLiveData<Boolean> getHideDefaultKeyboard() {
+    public LiveData<Boolean> getHideDefaultKeyboard() {
         return hideDefaultKeyboard;
     }
 
-    public MutableLiveData<Boolean> getHideDefaultDialer() {
+    public LiveData<Boolean> getHideDefaultDialer() {
         return hideDefaultDialer;
     }
 
-    public MutableLiveData<Boolean> getHideDefaultSMS() {
+    public LiveData<Boolean> getHideDefaultSMS() {
         return hideDefaultSMS;
     }
 
-    public MutableLiveData<Boolean> getHideCriticalSystemApps() {
+    public LiveData<Boolean> getHideCriticalSystemApps() {
         return hideCriticalSystemApps;
     }
 
-    public MutableLiveData<Boolean> getShowAppsPkgName() {
+    public LiveData<Boolean> getShowAppsPkgName() {
         return showAppsPkgName;
     }
 
-    public MutableLiveData<Boolean> getClickToAppInfo() {
+    public LiveData<Boolean> getClickToAppInfo() {
         return clickToAppInfo;
     }
 
-    public MutableLiveData<Boolean> getLongClickToMenu() {
+    public LiveData<Boolean> getLongClickToMenu() {
         return longClickToMenu;
     }
 
-    public MutableLiveData<Boolean> getShowScrollAnimation() {
+    public LiveData<Boolean> getShowScrollAnimation() {
         return showScrollAnimation;
     }
 
-    public MutableLiveData<Boolean> getScreenOffAutoKill() {
+    public LiveData<Boolean> getScreenOffAutoKill() {
         return screenOffAutoKill;
     }
 
-    public MutableLiveData<Integer> getScreenOffAutoKillDelay() {
+    public LiveData<Integer> getScreenOffAutoKillDelay() {
         return screenOffAutoKillDelay;
     }
 
-    public MutableLiveData<Boolean> getScheduledAutoKill() {
+    public LiveData<Boolean> getScheduledAutoKill() {
         return scheduledAutoKill;
     }
 
-    public MutableLiveData<Integer> getScheduledAutoKillTime() {
+    public LiveData<Integer> getScheduledAutoKillTime() {
         return scheduledAutoKillTime;
     }
 }

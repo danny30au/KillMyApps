@@ -129,11 +129,12 @@ public class AutoKillHelper {
 
     private static boolean hasScheduledTimePassed() {
         Calendar targetTime = Calendar.getInstance();
+        long nowMillis = targetTime.getTimeInMillis();
         targetTime.set(Calendar.HOUR_OF_DAY, App.settings.getInt(App.SCHEDULED_AUTO_KILL_HOUR, 3));
         targetTime.set(Calendar.MINUTE, App.settings.getInt(App.SCHEDULED_AUTO_KILL_MINUTE, 30));
         targetTime.set(Calendar.SECOND, 0);
         targetTime.set(Calendar.MILLISECOND, 0);
-        return !Calendar.getInstance().before(targetTime);
+        return nowMillis >= targetTime.getTimeInMillis();
     }
 
     private static boolean isScheduledKillExecutedToday() {
@@ -146,7 +147,7 @@ public class AutoKillHelper {
 
     public static void resetScheduledKillDate() {
         SCHEDULED_KILL_GENERATION.incrementAndGet();
-        App.settings.edit().remove(App.SCHEDULED_AUTO_KILL_DATE).apply();
+        clearScheduledKillDateIfPresent();
     }
 
     public static void onScheduledSettingsChanged(boolean enabled) {
@@ -156,7 +157,7 @@ public class AutoKillHelper {
             AutoKillReceiver.scheduleDailyAlarm(App.context);
         } else {
             AutoKillReceiver.cancelDailyAlarm(App.context);
-            App.settings.edit().remove(App.SCHEDULED_AUTO_KILL_DATE).apply();
+            clearScheduledKillDateIfPresent();
         }
         syncServiceState(AutoKillService.ACTION_SKIP_SCHEDULED_FALLBACK);
     }
@@ -165,6 +166,11 @@ public class AutoKillHelper {
         if (App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false) && hasScheduledTimePassed())
             markScheduledKillExecutedToday();
         else
+            clearScheduledKillDateIfPresent();
+    }
+
+    private static void clearScheduledKillDateIfPresent() {
+        if (App.settings.contains(App.SCHEDULED_AUTO_KILL_DATE))
             App.settings.edit().remove(App.SCHEDULED_AUTO_KILL_DATE).apply();
     }
 
@@ -181,7 +187,8 @@ public class AutoKillHelper {
 
     public static void disableScreenOffKill() {
         invalidateScreenOffKill();
-        App.settings.edit().remove(App.SCREEN_OFF_AUTO_KILL_START_TIME).apply();
+        if (App.settings.contains(App.SCREEN_OFF_AUTO_KILL_START_TIME))
+            App.settings.edit().remove(App.SCREEN_OFF_AUTO_KILL_START_TIME).apply();
         syncServiceState(AutoKillService.ACTION_CANCEL_SCREEN_OFF_KILL);
     }
 
