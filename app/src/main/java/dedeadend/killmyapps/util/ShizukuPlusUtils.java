@@ -3,6 +3,7 @@ package dedeadend.killmyapps.util;
 import android.content.ComponentName;
 import android.content.ServiceConnection;
 import android.os.IBinder;
+import android.os.Looper;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -21,13 +22,16 @@ public class ShizukuPlusUtils {
     private static volatile IKillAppService killAppService;
     private static volatile CountDownLatch bindLatch;
 
-    private static final Shizuku.UserServiceArgs userServiceArgs = new Shizuku.UserServiceArgs(
-            new ComponentName(App.PACKAGE_NAME, ShizukuUserService.class.getName())
-    )
-            .daemon(false)
-            .processNameSuffix("shizuku")
-            .debuggable(false)
-            .version(3);
+    private static Shizuku.UserServiceArgs createUserServiceArgs() {
+        String pkgName = App.context != null ? App.context.getPackageName() : App.PACKAGE_NAME;
+        return new Shizuku.UserServiceArgs(
+                new ComponentName(pkgName, ShizukuUserService.class.getName())
+        )
+                .daemon(false)
+                .processNameSuffix("shizuku")
+                .debuggable(false)
+                .version(3);
+    }
 
     private static final ServiceConnection userServiceConnection = new ServiceConnection() {
 
@@ -50,7 +54,11 @@ public class ShizukuPlusUtils {
     };
 
     public static boolean checkShizuku() {
-        return ShizukuUtils.checkShizuku(LogHelper.TAG_SHIZUKU_PLUS);
+        return checkShizuku(true);
+    }
+
+    public static boolean checkShizuku(boolean allowInteractivePrompt) {
+        return ShizukuUtils.checkShizuku(LogHelper.TAG_SHIZUKU_PLUS, allowInteractivePrompt);
     }
 
     private static boolean isServiceAlive() {
@@ -66,6 +74,11 @@ public class ShizukuPlusUtils {
         if (isServiceAlive())
             return true;
 
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, "ensureServiceBound called on main thread");
+            return false;
+        }
+
         CountDownLatch latch;
         synchronized (BIND_LOCK) {
             if (isServiceAlive())
@@ -73,13 +86,13 @@ public class ShizukuPlusUtils {
 
             latch = bindLatch;
             if (latch == null || latch.getCount() == 0) {
-                if (!checkShizuku())
+                if (!checkShizuku(false))
                     return false;
 
                 latch = new CountDownLatch(1);
                 bindLatch = latch;
                 try {
-                    Shizuku.bindUserService(userServiceArgs, userServiceConnection);
+                    Shizuku.bindUserService(createUserServiceArgs(), userServiceConnection);
                 } catch (Exception e) {
                     LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
                     if (bindLatch == latch) bindLatch = null;

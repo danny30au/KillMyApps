@@ -68,12 +68,16 @@ public class HomeViewModel extends ViewModel {
         }
 
         App.killExecutorService.execute(() -> {
-            boolean success = Killer.killListOfPackages(packages);
+            Killer.KillOutcome outcome = Killer.executeBatch(packages, false, true);
             App.handler.post(() -> {
-                if (success) {
+                if (outcome.success) {
                     clearList();
                     onResultListener.onKillSuccessfully(packages.size());
+                    if (outcome.killSelf) {
+                        App.handler.postDelayed(Killer::selfDestruct, 300L);
+                    }
                 } else {
+                    refreshList(false);
                     onResultListener.onKillFailed();
                 }
             });
@@ -82,10 +86,13 @@ public class HomeViewModel extends ViewModel {
 
     public void onKillSingleAppClicked(String pkgName, OnResultListener onResultListener) {
         App.killExecutorService.execute(() -> {
-            boolean success = Killer.killApp(pkgName);
+            Killer.KillOutcome outcome = Killer.killAppOutcome(pkgName);
             App.handler.post(() -> {
-                if (success) {
+                if (outcome.success) {
                     onResultListener.onKillSuccessfully(1);
+                    if (outcome.killSelf) {
+                        App.handler.postDelayed(Killer::selfDestruct, 300L);
+                    }
                 } else {
                     onResultListener.onKillFailed();
                 }

@@ -1,17 +1,9 @@
 package dedeadend.killmyapps.ui.home;
 
-import static android.content.Intent.FLAG_ACTIVITY_NEW_TASK;
-
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
-import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.Interpolator;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -29,11 +21,10 @@ import java.util.Map;
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.R;
 import dedeadend.killmyapps.model.AppInfo;
+import dedeadend.killmyapps.util.AppAdapterHelper;
 import dedeadend.killmyapps.util.KillCommandHelper;
 
 public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerViewAdapter.ViewHolder> {
-
-    private static final Interpolator SCROLL_INTERPOLATOR = new DecelerateInterpolator();
 
     private final List<AppInfo> displayList = new ArrayList<>();
     private final List<AppInfo> fullList = new ArrayList<>();
@@ -41,20 +32,20 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
     private final OnItemClickListener listener;
     private String currentFilter = "";
 
-    private final boolean isAppInfoEnabled;
-    private final boolean isLongClickEnabled;
-    private final boolean isShowPackageNameEnabled;
-    private final boolean isScrollAnimationEnabled;
+    private final AppAdapterHelper.DisplayPrefs prefs = new AppAdapterHelper.DisplayPrefs();
     private final Drawable iconPause;
 
     public HomeRecyclerViewAdapter(OnItemClickListener listener) {
         this.listener = listener;
-        this.isAppInfoEnabled = App.settings.getBoolean(App.CLICK_TO_APP_INFO, true);
-        this.isLongClickEnabled = App.settings.getBoolean(App.LONG_CLICK_TO_MENU, true);
-        this.isShowPackageNameEnabled = App.settings.getBoolean(App.SHOW_PKG_NAME, true);
-        this.isScrollAnimationEnabled = App.settings.getBoolean(App.SHOW_SCROLL_ANIMATION, true);
         this.iconPause = AppCompatResources.getDrawable(App.context, R.drawable.ic_pause);
         setHasStableIds(true);
+    }
+
+    public void refreshPreferences() {
+        boolean showPkgChanged = prefs.reload();
+        if (showPkgChanged && !displayList.isEmpty()) {
+            notifyItemRangeChanged(0, displayList.size());
+        }
     }
 
     public void submitList(List<AppInfo> newList) {
@@ -166,42 +157,33 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(parent.getContext())
                 .inflate(R.layout.recycler_app, parent, false);
-        ViewHolder holder = new ViewHolder(view, iconPause, isShowPackageNameEnabled);
+        ViewHolder holder = new ViewHolder(view, iconPause);
 
         holder.pause.setOnClickListener(v -> {
             int pos = holder.getBindingAdapterPosition();
             if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return;
-            animateTap(v);
+            AppAdapterHelper.animateTap(v);
             AppInfo item = displayList.get(pos);
             listener.onKillButtonClicked(item.getPkgName(), item.getName());
         });
 
-        if (isAppInfoEnabled) {
-            holder.itemView.setOnClickListener(v -> {
-                int pos = holder.getBindingAdapterPosition();
-                if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return;
-                animateTap(v);
-                String pkg = displayList.get(pos).getPkgName();
-                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                intent.setFlags(FLAG_ACTIVITY_NEW_TASK);
-                intent.setData(Uri.parse("package:" + pkg.trim()));
-                try {
-                    v.getContext().startActivity(intent);
-                } catch (ActivityNotFoundException ignored) {
-                }
-            });
-        }
+        holder.itemView.setOnClickListener(v -> {
+            if (!prefs.appInfoEnabled) return;
+            int pos = holder.getBindingAdapterPosition();
+            if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return;
+            AppAdapterHelper.animateTap(v);
+            AppAdapterHelper.openAppDetails(v.getContext(), displayList.get(pos).getPkgName());
+        });
 
-        if (isLongClickEnabled) {
-            holder.itemView.setOnLongClickListener(v -> {
-                int pos = holder.getBindingAdapterPosition();
-                if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return false;
-                animateTap(v);
-                String pkg = displayList.get(pos).getPkgName();
-                listener.onAppInfoLongClicked(holder.pkgName, pkg);
-                return true;
-            });
-        }
+        holder.itemView.setOnLongClickListener(v -> {
+            if (!prefs.longClickEnabled) return false;
+            int pos = holder.getBindingAdapterPosition();
+            if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return false;
+            AppAdapterHelper.animateTap(v);
+            String pkg = displayList.get(pos).getPkgName();
+            listener.onAppInfoLongClicked(holder.pkgName, pkg);
+            return true;
+        });
 
         return holder;
     }
@@ -210,49 +192,23 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         AppInfo item = displayList.get(position);
         holder.name.setText(item.getName());
-        if (isShowPackageNameEnabled) {
+        holder.pkgName.setVisibility(prefs.showPackageNameEnabled ? View.VISIBLE : View.GONE);
+        if (prefs.showPackageNameEnabled) {
             holder.pkgName.setText(item.getPkgName());
         }
         holder.icon.setImageDrawable(item.getIcon());
-
-        if (isScrollAnimationEnabled) {
-            holder.itemView.animate().cancel();
-            holder.itemView.setScaleX(0.85f);
-            holder.itemView.setScaleY(0.85f);
-            holder.itemView.setAlpha(0f);
-            holder.itemView.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .alpha(1f)
-                    .setDuration(220L)
-                    .setInterpolator(SCROLL_INTERPOLATOR)
-                    .start();
-        } else {
-            holder.itemView.setScaleX(1f);
-            holder.itemView.setScaleY(1f);
-            holder.itemView.setAlpha(1f);
-        }
+        AppAdapterHelper.applyScrollAnimation(holder.itemView, prefs.scrollAnimationEnabled);
     }
 
     @Override
     public void onViewRecycled(@NonNull ViewHolder holder) {
-        holder.itemView.animate().cancel();
-        holder.itemView.setScaleX(1f);
-        holder.itemView.setScaleY(1f);
-        holder.itemView.setAlpha(1f);
+        AppAdapterHelper.resetItemView(holder.itemView);
         super.onViewRecycled(holder);
     }
 
     @Override
     public int getItemCount() {
         return displayList.size();
-    }
-
-    private static void animateTap(View v) {
-        v.animate().cancel();
-        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(100L).withEndAction(() ->
-                v.animate().scaleX(1f).scaleY(1f).setDuration(100L).start()
-        ).start();
     }
 
     public interface OnItemClickListener {
@@ -267,14 +223,13 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
         final TextView name;
         final TextView pkgName;
 
-        public ViewHolder(@NonNull View itemView, Drawable pauseDrawable, boolean showPackageName) {
+        public ViewHolder(@NonNull View itemView, Drawable pauseDrawable) {
             super(itemView);
             icon = itemView.findViewById(R.id.app_icon);
             pause = itemView.findViewById(R.id.kill_icon);
             name = itemView.findViewById(R.id.app_name);
             pkgName = itemView.findViewById(R.id.package_name);
             pause.setImageDrawable(pauseDrawable);
-            pkgName.setVisibility(showPackageName ? View.VISIBLE : View.GONE);
         }
     }
 }

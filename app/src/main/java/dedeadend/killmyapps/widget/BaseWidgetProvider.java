@@ -1,20 +1,24 @@
 package dedeadend.killmyapps.widget;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.view.View;
 import android.widget.RemoteViews;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.MainActivity;
+import dedeadend.killmyapps.R;
 import dedeadend.killmyapps.util.AppListHelper;
 import dedeadend.killmyapps.util.LogHelper;
 import dedeadend.killmyapps.util.QuickActionsHelper;
@@ -23,6 +27,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
 
     private static final String ACTION_WIDGET = "dedeadend.killmyapps.action.WIDGET_ACTION";
     private static final String ACTION_REFRESH = "dedeadend.killmyapps.action.WIDGET_REFRESH_COUNT";
+    private static final String ACTION_RESET = "dedeadend.killmyapps.action.WIDGET_RESET_IDLE";
     private static final String EXTRA_ACTION = "widget_action";
     private static final String EXTRA_WIDGET_ID = AppWidgetManager.EXTRA_APPWIDGET_ID;
     private static final long RESET_DELAY_MS = 3000L;
@@ -97,7 +102,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                     }
                     int countId = getTargetCountViewId();
                     int engineId = getEngineViewId();
-                    String engineLabel = getEngineLabel();
+                    String engineLabel = getEngineLabel(appContext);
                     for (int widgetId : appWidgetIds) {
                         if (manager.getAppWidgetInfo(widgetId) != null) {
                             RemoteViews views = new RemoteViews(appContext.getPackageName(), getLayoutResource());
@@ -115,12 +120,30 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        for (int widgetId : appWidgetIds) {
+            cancelPendingReset(context, widgetId);
+        }
+        super.onDeleted(context, appWidgetIds);
+    }
+
+    @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null) {
             return;
         }
 
         String intentAction = intent.getAction();
+        if (ACTION_RESET.equals(intentAction)) {
+            int widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                cancelPendingReset(context, widgetId);
+                AppWidgetManager manager = AppWidgetManager.getInstance(context);
+                updateWidget(context.getApplicationContext(), manager, widgetId, getIdleStatus(), WidgetState.IDLE);
+            }
+            return;
+        }
+
         if (ACTION_REFRESH.equals(intentAction) && getRefreshViewId() != 0) {
             int widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
             if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
@@ -141,7 +164,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
             final AppWidgetManager manager = AppWidgetManager.getInstance(context);
             final Context appContext = context.getApplicationContext();
             final int widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
-            cancelPendingReset(widgetId);
+            cancelPendingReset(appContext, widgetId);
             final PendingResult pendingResult = goAsync();
             try {
                 updateWidget(appContext, manager, widgetId,
@@ -150,12 +173,15 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                                 : QuickActionsHelper.STATUS_KILLING,
                         WidgetState.PROCESSING);
                 QuickActionsHelper.runAsync(action, result -> {
-                    updateWidget(appContext, manager, widgetId, result.status,
-                            result.success ? WidgetState.SUCCESS : WidgetState.FAILED);
-                    scheduleReset(appContext, manager, widgetId);
-                    isActionInProgress.set(false);
+                    try {
+                        updateWidget(appContext, manager, widgetId, result.status,
+                                result.success ? WidgetState.SUCCESS : WidgetState.FAILED);
+                        scheduleReset(appContext, manager, widgetId);
+                    } finally {
+                        isActionInProgress.set(false);
+                    }
                     refreshCount(appContext, widgetId, pendingResult);
-                });
+                }, false);
             } catch (RuntimeException exception) {
                 LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, exception.getMessage());
                 updateWidget(appContext, manager, widgetId, QuickActionsHelper.STATUS_FAILED, WidgetState.FAILED);
@@ -169,24 +195,62 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
         super.onReceive(context, intent);
     }
 
-    private void cancelPendingReset(int widgetId) {
+    private void cancelPendingReset(Context context, int widgetId) {
         Runnable existing = pendingResetRunnables.remove(widgetId);
         if (existing != null) {
             App.handler.removeCallbacks(existing);
         }
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager != null && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            alarmManager.cancel(getResetPendingIntent(context, widgetId));
+        }
     }
 
     private void scheduleReset(Context appContext, AppWidgetManager manager, int widgetId) {
-        cancelPendingReset(widgetId);
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID)
+            return;
+        cancelPendingReset(appContext, widgetId);
+
+        AlarmManager alarmManager = (AlarmManager) appContext.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager != null) {
+            alarmManager.set(
+                    AlarmManager.ELAPSED_REALTIME,
+                    SystemClock.elapsedRealtime() + RESET_DELAY_MS + 1000L,
+                    getResetPendingIntent(appContext, widgetId)
+            );
+        }
+
         Runnable resetRunnable = new Runnable() {
             @Override
             public void run() {
                 pendingResetRunnables.remove(widgetId, this);
+                cancelResetAlarm(appContext, widgetId);
                 updateWidget(appContext, manager, widgetId, getIdleStatus(), WidgetState.IDLE);
             }
         };
         pendingResetRunnables.put(widgetId, resetRunnable);
         App.handler.postDelayed(resetRunnable, RESET_DELAY_MS);
+    }
+
+    private void cancelResetAlarm(Context context, int widgetId) {
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager != null) {
+            alarmManager.cancel(getResetPendingIntent(context, widgetId));
+        }
+    }
+
+    private PendingIntent getResetPendingIntent(Context context, int widgetId) {
+        String simpleName = getClass().getSimpleName();
+        Intent resetIntent = new Intent(context, getClass());
+        resetIntent.setAction(ACTION_RESET);
+        resetIntent.putExtra(EXTRA_WIDGET_ID, widgetId);
+        resetIntent.setData(Uri.parse("killmyapps://widget/reset/" + simpleName + "/" + widgetId));
+        return PendingIntent.getBroadcast(
+                context,
+                Objects.hash(getClass().getName(), ACTION_RESET, widgetId),
+                resetIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
     }
 
     private boolean supports(int action) {
@@ -213,17 +277,40 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
 
         int engineId = getEngineViewId();
         if (engineId != 0)
-            views.setTextViewText(engineId, getEngineLabel());
+            views.setTextViewText(engineId, getEngineLabel(context));
 
         setVisibility(views, getProgressViewId(), state == WidgetState.PROCESSING);
         setVisibility(views, getIdleIconViewId(), state == WidgetState.IDLE);
         setVisibility(views, getSuccessIconViewId(), state == WidgetState.SUCCESS);
         setVisibility(views, getFailureIconViewId(), state == WidgetState.FAILED);
 
+        String className = getClass().getName();
+        String simpleName = getClass().getSimpleName();
+
+        int openAppId = getOpenAppViewId();
+        if (openAppId != 0) {
+            Intent launchIntent = new Intent(context, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            PendingIntent openPendingIntent = PendingIntent.getActivity(context,
+                    Objects.hash(className, "open"),
+                    launchIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            views.setOnClickPendingIntent(openAppId, openPendingIntent);
+        }
+
+        int refreshId = getRefreshViewId();
+        if (refreshId != 0) {
+            Intent refreshIntent = new Intent(context, getClass());
+            refreshIntent.setAction(ACTION_REFRESH);
+            refreshIntent.putExtra(EXTRA_WIDGET_ID, widgetId);
+            refreshIntent.setData(Uri.parse("killmyapps://widget/refresh/" + simpleName + "/" + widgetId));
+            PendingIntent refreshPendingIntent = PendingIntent.getBroadcast(context,
+                    Objects.hash(className, ACTION_REFRESH, widgetId),
+                    refreshIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            views.setOnClickPendingIntent(refreshId, refreshPendingIntent);
+        }
+
         int[] viewIds = getActionViewIds();
         int[] actions = getActions();
-        int classHash = getClass().getName().hashCode();
-        String simpleName = getClass().getSimpleName();
         if (viewIds != null && actions != null) {
             for (int i = 0; i < viewIds.length && i < actions.length; i++) {
                 Intent actionIntent = new Intent(context, getClass());
@@ -232,31 +319,9 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                 actionIntent.putExtra(EXTRA_WIDGET_ID, widgetId);
                 actionIntent.setData(Uri.parse("killmyapps://widget/" + simpleName + "/" + widgetId + "/" + actions[i]));
                 PendingIntent pendingIntent = PendingIntent.getBroadcast(context,
-                        classHash * 100 + widgetId * 10 + actions[i],
+                        Objects.hash(className, ACTION_WIDGET, widgetId, actions[i]),
                         actionIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 views.setOnClickPendingIntent(viewIds[i], pendingIntent);
-            }
-
-            int refreshId = getRefreshViewId();
-            if (refreshId != 0) {
-                Intent refreshIntent = new Intent(context, getClass());
-                refreshIntent.setAction(ACTION_REFRESH);
-                refreshIntent.putExtra(EXTRA_WIDGET_ID, widgetId);
-                refreshIntent.setData(Uri.parse("killmyapps://widget/refresh/" + simpleName + "/" + widgetId));
-                PendingIntent refreshPendingIntent = PendingIntent.getBroadcast(context,
-                        classHash * 31 + widgetId * 7,
-                        refreshIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                views.setOnClickPendingIntent(refreshId, refreshPendingIntent);
-            }
-
-            int openAppId = getOpenAppViewId();
-            if (openAppId != 0) {
-                Intent launchIntent = new Intent(context, MainActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                PendingIntent openPendingIntent = PendingIntent.getActivity(context,
-                        classHash * 11,
-                        launchIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                views.setOnClickPendingIntent(openAppId, openPendingIntent);
             }
         }
 
@@ -292,7 +357,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                     if (manager.getAppWidgetInfo(widgetId) != null) {
                         views.setTextViewText(countId, result);
                         if (engineId != 0)
-                            views.setTextViewText(engineId, getEngineLabel());
+                            views.setTextViewText(engineId, getEngineLabel(appContext));
                         manager.partiallyUpdateAppWidget(widgetId, views);
                     }
                 } finally {
@@ -310,19 +375,19 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(viewId, visible ? View.VISIBLE : View.GONE);
     }
 
-    private String getEngineLabel() {
+    private String getEngineLabel(Context context) {
         if (App.settings == null)
-            return "ENGINE NOT SET";
+            return context.getString(R.string.widget_engine_not_set);
 
         switch (App.settings.getInt(App.KILLER_MODE, 1)) {
             case 1:
-                return "ROOT ENGINE";
+                return context.getString(R.string.widget_engine_root);
             case 2:
-                return "SHIZUKU ENGINE";
+                return context.getString(R.string.widget_engine_shizuku);
             case 3:
-                return "SHIZUKU+ ENGINE";
+                return context.getString(R.string.widget_engine_shizuku_plus);
             default:
-                return "ENGINE NOT SET";
+                return context.getString(R.string.widget_engine_not_set);
         }
     }
 }

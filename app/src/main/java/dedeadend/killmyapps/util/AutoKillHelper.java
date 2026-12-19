@@ -29,6 +29,8 @@ public class AutoKillHelper {
 
     private static void syncServiceState(String serviceAction) {
         try {
+            if (App.settings == null || App.context == null)
+                return;
             Intent serviceIntent = new Intent(App.context, AutoKillService.class);
             boolean shouldRunService = App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false)
                     || App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false);
@@ -61,13 +63,18 @@ public class AutoKillHelper {
         SCREEN_OFF_KILL_GENERATION.incrementAndGet();
     }
 
+    public static void clearScreenOffStartTime() {
+        if (App.settings != null && App.settings.contains(App.SCREEN_OFF_AUTO_KILL_START_TIME))
+            App.settings.edit().remove(App.SCREEN_OFF_AUTO_KILL_START_TIME).apply();
+    }
+
     private static void executeKill(BooleanSupplier canStart, Runnable onComplete) {
         App.killExecutorService.execute(() -> {
             try {
                 if (canStart.getAsBoolean()) {
                     List<String> packages = AppListHelper.getFilteredPackageNames(App.context, true);
                     if (!packages.isEmpty())
-                        Killer.killListOfPackages(packages);
+                        Killer.killListOfPackages(packages, false);
                 }
             } finally {
                 if (onComplete != null)
@@ -187,8 +194,8 @@ public class AutoKillHelper {
 
     public static void disableScreenOffKill() {
         invalidateScreenOffKill();
-        if (App.settings.contains(App.SCREEN_OFF_AUTO_KILL_START_TIME))
-            App.settings.edit().remove(App.SCREEN_OFF_AUTO_KILL_START_TIME).apply();
+        AutoKillReceiver.cancelScreenOffAlarm(App.context);
+        clearScreenOffStartTime();
         syncServiceState(AutoKillService.ACTION_CANCEL_SCREEN_OFF_KILL);
     }
 

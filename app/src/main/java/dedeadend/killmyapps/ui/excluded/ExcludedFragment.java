@@ -70,14 +70,12 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
 
         excludedViewModel.getSelectionState().observe(getViewLifecycleOwner(), state -> {
             if (binding == null || adapter == null || state == null) return;
+            binding.refreshLayout.setRefreshing(false);
             adapter.submitLists(state.excludedApps, state.includedApps);
             updateSearchVisibility(!state.excludedApps.isEmpty() || !state.includedApps.isEmpty());
         });
 
-        binding.refreshLayout.setOnRefreshListener(() -> {
-            excludedViewModel.refreshList(true);
-            binding.refreshLayout.setRefreshing(false);
-        });
+        binding.refreshLayout.setOnRefreshListener(() -> excludedViewModel.refreshList(true));
     }
 
     @Override
@@ -86,6 +84,9 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
         MainActivity mainActivity = (MainActivity) requireActivity();
         searchEditText = mainActivity.getSearchEditText();
         searchEditText.addTextChangedListener(searchWatcher);
+        if (adapter != null) {
+            adapter.refreshPreferences();
+        }
         lastHasItems = null;
         ExcludedViewModel.SelectionState current = excludedViewModel.getSelectionState().getValue();
         if (current != null) {

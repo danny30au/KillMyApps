@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.os.SystemClock;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -20,6 +21,7 @@ import androidx.core.content.ContextCompat;
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.MainActivity;
 import dedeadend.killmyapps.R;
+import dedeadend.killmyapps.receiver.AutoKillReceiver;
 import dedeadend.killmyapps.util.AutoKillHelper;
 import dedeadend.killmyapps.util.LogHelper;
 
@@ -29,8 +31,8 @@ public class AutoKillService extends Service {
     public static final String ACTION_SKIP_SCHEDULED_FALLBACK = "dedeadend.killmyapps.action.SKIP_SCHEDULED_FALLBACK";
     private static final String CHANNEL_ID = "auto_kill_channel";
     private static final int NOTIFICATION_ID = 1001;
+    private static final long IMMEDIATE_KILL_WAKE_LOCK_MS = 30_000L;
 
-    private Runnable killRunnable;
     private PowerManager.WakeLock currentWakeLock;
     private PowerManager powerManager;
     private Notification foregroundNotification;
@@ -38,7 +40,7 @@ public class AutoKillService extends Service {
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (intent == null)
+            if (intent == null || App.settings == null)
                 return;
             String action = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
@@ -46,7 +48,7 @@ public class AutoKillService extends Service {
                     startScreenOffCountdown();
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 cancelScreenOffCountdown();
-                clearPersistedScreenOffStartTime();
+                AutoKillHelper.clearScreenOffStartTime();
                 AutoKillHelper.executeScheduledKillIfMissedToday();
             }
         }
@@ -74,6 +76,11 @@ public class AutoKillService extends Service {
             startForeground(NOTIFICATION_ID, foregroundNotification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else
             startForeground(NOTIFICATION_ID, foregroundNotification);
+
+        if (App.settings == null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
 
         boolean screenOffEnabled = App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false);
         boolean scheduledEnabled = App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false);
@@ -119,7 +126,7 @@ public class AutoKillService extends Service {
 
         if (powerManager.isInteractive()) {
             cancelScreenOffCountdown();
-            clearPersistedScreenOffStartTime();
+            AutoKillHelper.clearScreenOffStartTime();
             return;
         }
 
@@ -141,45 +148,48 @@ public class AutoKillService extends Service {
         long elapsedMillis = Math.max(0L, System.currentTimeMillis() - startedAt);
         long remainingMillis = Math.max(0L, delayMillis - elapsedMillis);
 
+        if (remainingMillis > 0L) {
+            AutoKillReceiver.scheduleScreenOffAlarm(this, SystemClock.elapsedRealtime() + remainingMillis);
+            return;
+        }
+
+        executeImmediateScreenOffKill();
+    }
+
+    private void executeImmediateScreenOffKill() {
+        AutoKillHelper.clearScreenOffStartTime();
         PowerManager.WakeLock wakeLock = null;
         if (powerManager != null) {
             wakeLock = powerManager.newWakeLock(
                     PowerManager.PARTIAL_WAKE_LOCK,
                     "KillMyApps:ScreenOffWakeLock"
             );
-            wakeLock.acquire(remainingMillis + 10000L);
+            wakeLock.acquire(IMMEDIATE_KILL_WAKE_LOCK_MS);
         }
 
         final PowerManager.WakeLock scheduledWakeLock = wakeLock;
         currentWakeLock = scheduledWakeLock;
-        killRunnable = () -> onScreenOffKillTimerExpired(scheduledWakeLock);
-        App.handler.postDelayed(killRunnable, remainingMillis);
-    }
-
-    private void onScreenOffKillTimerExpired(PowerManager.WakeLock wakeLock) {
-        killRunnable = null;
-        clearPersistedScreenOffStartTime();
-        AutoKillHelper.executeScreenOffKill(() -> {
-            releaseWakeLock(wakeLock);
-            if (currentWakeLock == wakeLock) {
+        try {
+            AutoKillHelper.executeScreenOffKill(() -> {
+                releaseWakeLock(scheduledWakeLock);
+                if (currentWakeLock == scheduledWakeLock) {
+                    currentWakeLock = null;
+                }
+            });
+        } catch (RuntimeException e) {
+            LogHelper.create(LogHelper.TAG_AUTO_KILL, e.getMessage());
+            releaseWakeLock(scheduledWakeLock);
+            if (currentWakeLock == scheduledWakeLock) {
                 currentWakeLock = null;
             }
-        });
+        }
     }
 
     private void cancelScreenOffCountdown() {
         AutoKillHelper.invalidateScreenOffKill();
-        if (killRunnable != null) {
-            App.handler.removeCallbacks(killRunnable);
-            killRunnable = null;
-        }
+        AutoKillReceiver.cancelScreenOffAlarm(this);
         releaseWakeLock(currentWakeLock);
         currentWakeLock = null;
-    }
-
-    private void clearPersistedScreenOffStartTime() {
-        if (App.settings.contains(App.SCREEN_OFF_AUTO_KILL_START_TIME))
-            App.settings.edit().remove(App.SCREEN_OFF_AUTO_KILL_START_TIME).apply();
     }
 
     private void releaseWakeLock(PowerManager.WakeLock wakeLock) {
@@ -196,10 +206,10 @@ public class AutoKillService extends Service {
     private void createNotificationChannel() {
         NotificationChannel notificationChannel = new NotificationChannel(
                 CHANNEL_ID,
-                "Auto Kill Service",
+                getString(R.string.auto_kill_channel_name),
                 NotificationManager.IMPORTANCE_MIN
         );
-        notificationChannel.setDescription("Keeps the auto kill service active to detect screen lock events.");
+        notificationChannel.setDescription(getString(R.string.auto_kill_channel_description));
         NotificationManager notificationManager = getSystemService(NotificationManager.class);
         if (notificationManager != null)
             notificationManager.createNotificationChannel(notificationChannel);
@@ -217,8 +227,8 @@ public class AutoKillService extends Service {
         );
 
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle("Auto Kill Service")
-                .setContentText("KillMyApps will close apps automatically based on your settings")
+                .setContentTitle(getString(R.string.auto_kill_notification_title))
+                .setContentText(getString(R.string.auto_kill_notification_text))
                 .setSmallIcon(R.drawable.ic_snow)
                 .setPriority(NotificationCompat.PRIORITY_MIN)
                 .setContentIntent(pendingIntent)

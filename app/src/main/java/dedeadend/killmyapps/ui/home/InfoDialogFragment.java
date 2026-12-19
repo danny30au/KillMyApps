@@ -4,7 +4,7 @@ import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.app.Dialog;
-import android.content.Context;
+import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.View;
@@ -14,31 +14,33 @@ import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.Button;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.DialogFragment;
 
 import dedeadend.killmyapps.R;
 
-public class InfoDialog extends Dialog {
+public class InfoDialogFragment extends DialogFragment {
 
     private ObjectAnimator objectAnimator;
 
-    public InfoDialog(@NonNull Context context) {
-        super(context);
-    }
-
+    @NonNull
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
-        setContentView(R.layout.dialog_info);
-        Window window = getWindow();
+    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        View contentView = getLayoutInflater().inflate(R.layout.dialog_info, null);
+        Dialog dialog = new Dialog(requireContext());
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(contentView);
+        Window window = dialog.getWindow();
         if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(android.graphics.Color.TRANSPARENT));
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
         }
         setCancelable(true);
-        Button close = findViewById(R.id.close_dialog_btn);
+
+        Button close = contentView.findViewById(R.id.close_dialog_btn);
         close.setOnClickListener(v -> dismiss());
-        View icon = findViewById(R.id.dialog_icon);
+
+        View icon = contentView.findViewById(R.id.dialog_icon);
         objectAnimator = ObjectAnimator.ofPropertyValuesHolder(icon,
                 PropertyValuesHolder.ofFloat(View.SCALE_X, 0.8f, 1.0f),
                 PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.8f, 1.0f)
@@ -47,10 +49,11 @@ public class InfoDialog extends Dialog {
         objectAnimator.setRepeatCount(ValueAnimator.INFINITE);
         objectAnimator.setRepeatMode(ValueAnimator.REVERSE);
         objectAnimator.setInterpolator(new AccelerateDecelerateInterpolator());
+        return dialog;
     }
 
     @Override
-    protected void onStart() {
+    public void onStart() {
         super.onStart();
         if (objectAnimator != null) {
             View target = (View) objectAnimator.getTarget();
@@ -60,12 +63,18 @@ public class InfoDialog extends Dialog {
     }
 
     @Override
-    protected void onStop() {
+    public void onStop() {
         if (objectAnimator != null) {
             objectAnimator.cancel();
             View target = (View) objectAnimator.getTarget();
             if (target != null) target.setLayerType(View.LAYER_TYPE_NONE, null);
         }
         super.onStop();
+    }
+
+    @Override
+    public void onDestroyView() {
+        objectAnimator = null;
+        super.onDestroyView();
     }
 }

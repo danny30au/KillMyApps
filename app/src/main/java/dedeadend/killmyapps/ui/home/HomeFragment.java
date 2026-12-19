@@ -91,7 +91,7 @@ public class HomeFragment extends Fragment {
                         if (capsuleToast != null) {
                             capsuleToast.updateError("Failed");
                         }
-                        new InfoDialog(requireContext()).show();
+                        showInfoDialog();
                     }
                 });
             }
@@ -112,7 +112,7 @@ public class HomeFragment extends Fragment {
 
         if (App.isFirstRun) {
             App.isFirstRun = false;
-            new InfoDialog(requireContext()).show();
+            showInfoDialog();
         }
     }
 
@@ -122,6 +122,9 @@ public class HomeFragment extends Fragment {
         MainActivity mainActivity = (MainActivity) requireActivity();
         searchEditText = mainActivity.getSearchEditText();
         searchEditText.addTextChangedListener(searchWatcher);
+        if (adapter != null) {
+            adapter.refreshPreferences();
+        }
         lastEmptyState = null;
         List<AppInfo> current = homeViewModel.getAppsList().getValue();
         if (current != null) {
@@ -159,6 +162,7 @@ public class HomeFragment extends Fragment {
 
     private void onAppsListChanged(List<AppInfo> appInfos) {
         if (binding == null || adapter == null) return;
+        binding.refreshLayout.setRefreshing(false);
         adapter.submitList(appInfos);
         updateEmptyState(appInfos == null || appInfos.isEmpty());
     }
@@ -190,10 +194,7 @@ public class HomeFragment extends Fragment {
     }
 
     private void setListeners() {
-        binding.refreshLayout.setOnRefreshListener(() -> {
-            homeViewModel.refreshList(true);
-            binding.refreshLayout.setRefreshing(false);
-        });
+        binding.refreshLayout.setOnRefreshListener(() -> homeViewModel.refreshList(true));
 
         binding.killAllBtn.setOnClickListener(v -> {
             if (killAllInProgress) return;
@@ -220,9 +221,16 @@ public class HomeFragment extends Fragment {
                     if (capsuleToast != null) {
                         capsuleToast.updateError("Failed");
                     }
-                    new InfoDialog(requireContext()).show();
+                    showInfoDialog();
                 }
             });
         });
+    }
+
+    private void showInfoDialog() {
+        if (!isAdded()) return;
+        if (getParentFragmentManager().findFragmentByTag("info_dialog") == null) {
+            new InfoDialogFragment().show(getParentFragmentManager(), "info_dialog");
+        }
     }
 }

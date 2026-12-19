@@ -40,7 +40,9 @@ public class MainActivity extends AppCompatActivity {
 
         Window window = getWindow();
         WindowCompat.setDecorFitsSystemWindows(window, false);
-        window.setStatusBarColor(Color.TRANSPARENT);
+        if (android.os.Build.VERSION.SDK_INT < 35) {
+            window.setStatusBarColor(Color.TRANSPARENT);
+        }
 
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
@@ -76,6 +78,17 @@ public class MainActivity extends AppCompatActivity {
                     insets.top,
                     v.getPaddingRight(),
                     v.getPaddingBottom()
+            );
+            return windowInsets;
+        });
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.navView, (v, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(
+                    v.getPaddingLeft(),
+                    v.getPaddingTop(),
+                    v.getPaddingRight(),
+                    insets.bottom
             );
             return windowInsets;
         });

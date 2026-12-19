@@ -22,6 +22,11 @@ public final class KillCommandHelper {
     private KillCommandHelper() {
     }
 
+    @FunctionalInterface
+    public interface ScriptRunner {
+        int run(String script);
+    }
+
     public static final class BatchScript {
         public final String script;
         public final boolean killSelf;
@@ -118,6 +123,17 @@ public final class KillCommandHelper {
         }
         sb.append("exit $status\n");
         return new BatchScript(sb.toString(), killSelf, count);
+    }
+
+    public static int runBatch(List<String> packages, int level, boolean includeSleep, ScriptRunner runner) {
+        if (packages == null || runner == null) return -1;
+        BatchScript batch = buildBatchScript(packages, level, includeSleep);
+        if ((batch.targetCount == 0 && !includeSleep) || batch.script.isEmpty()) {
+            return batch.killSelf ? 1 : 0;
+        }
+        int exitCode = runner.run(batch.script);
+        if (exitCode != 0) return -1;
+        return batch.killSelf ? 1 : 0;
     }
 
     /**

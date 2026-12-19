@@ -56,8 +56,10 @@ public class App extends Application {
     public static volatile Database database;
     public static SharedPreferences settings;
     public static Context context;
-    /** Pool for fast non-blocking DB, PackageManager, and backup I/O at background CPU priority. */
+    /** Pool for fast non-blocking PackageManager and backup I/O at background CPU priority. */
     public static ExecutorService executorService;
+    /** Serialized single-thread executor for Room database reads and writes to avoid races. */
+    public static ExecutorService dbExecutorService;
     /** Serialized single-thread executor dedicated to root/Shizuku shell and kill operations. */
     public static ExecutorService killExecutorService;
     public static Handler handler;
@@ -68,14 +70,18 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         context = getApplicationContext();
+        handler = new Handler(Looper.getMainLooper());
+        if (!getPackageName().equals(Application.getProcessName())) {
+            return;
+        }
         settings = getSharedPreferences("settings", MODE_PRIVATE);
         lastLocale = getResources().getConfiguration().getLocales().get(0);
         // Apply night mode before MainActivity inflates to avoid cold-boot recreation & flash.
         setAppThemeMode();
         database = Room.databaseBuilder(context, Database.class, "database").build();
         executorService = Executors.newFixedThreadPool(2, new BackgroundThreadFactory("kma-io-"));
+        dbExecutorService = Executors.newSingleThreadExecutor(new BackgroundThreadFactory("kma-db-"));
         killExecutorService = Executors.newSingleThreadExecutor(new BackgroundThreadFactory("kma-kill-"));
-        handler = new Handler(Looper.getMainLooper());
         isFirstRun = settings.getBoolean("isFirstRun", true);
         if (isFirstRun)
             settings.edit().putBoolean("isFirstRun", false).apply();

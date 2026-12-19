@@ -14,11 +14,21 @@ import dedeadend.killmyapps.util.SuUtils;
 
 public class Killer {
 
-    private static boolean ensureShizukuAccessIfNeeded(int killerMode) {
+    public static final class KillOutcome {
+        public final boolean success;
+        public final boolean killSelf;
+
+        public KillOutcome(boolean success, boolean killSelf) {
+            this.success = success;
+            this.killSelf = killSelf;
+        }
+    }
+
+    private static boolean ensureShizukuAccessIfNeeded(int killerMode, boolean allowInteractivePrompt) {
         if (killerMode == 2)
-            return ShizukuUtils.checkShizuku();
+            return ShizukuUtils.checkShizuku(allowInteractivePrompt);
         if (killerMode == 3)
-            return ShizukuPlusUtils.checkShizuku();
+            return ShizukuPlusUtils.checkShizuku(allowInteractivePrompt);
         // Root mode (1) avoids spawning a redundant probe `su` process; failure is detected directly.
         return killerMode == 1;
     }
@@ -34,7 +44,15 @@ public class Killer {
     }
 
     public static boolean killListOfPackages(List<String> packages) {
-        return executeBatch(packages, false);
+        return killListOfPackages(packages, true);
+    }
+
+    public static boolean killListOfPackages(List<String> packages, boolean allowInteractivePrompt) {
+        KillOutcome outcome = executeBatch(packages, false, allowInteractivePrompt);
+        if (outcome.success && outcome.killSelf) {
+            selfDestruct();
+        }
+        return outcome.success;
     }
 
     /**
@@ -42,17 +60,25 @@ public class Killer {
      * before triggering self-destruct if KillMyApps itself is included in the target list.
      */
     public static boolean killAndSleepPackages(List<String> packages) {
-        return executeBatch(packages, true);
+        KillOutcome outcome = executeBatch(packages, true, true);
+        if (outcome.success && outcome.killSelf) {
+            selfDestruct();
+        }
+        return outcome.success;
     }
 
-    private static boolean executeBatch(List<String> packages, boolean includeSleep) {
+    /**
+     * Executes a batch kill (and optional sleep) without immediately killing this process,
+     * allowing callers to update UI/widgets/broadcasts before calling {@link #selfDestruct()}.
+     */
+    public static KillOutcome executeBatch(List<String> packages, boolean includeSleep, boolean allowInteractivePrompt) {
         if (packages == null)
-            return false;
+            return new KillOutcome(false, false);
         int killerMode = App.settings.getInt(App.KILLER_MODE, 1);
         int killLevel = App.settings.getInt(App.KILLER_LEVEL, 1);
 
-        if (!ensureShizukuAccessIfNeeded(killerMode))
-            return false;
+        if (!ensureShizukuAccessIfNeeded(killerMode, allowInteractivePrompt))
+            return new KillOutcome(false, false);
 
         int result;
         if (killerMode == 1) {
@@ -68,44 +94,56 @@ public class Killer {
                     ? ShizukuPlusUtils.killAndSleepPackages(packages, killLevel)
                     : ShizukuPlusUtils.killListOfPackages(packages, killLevel);
         } else {
-            return false;
+            return new KillOutcome(false, false);
         }
 
         if (result == 0)
-            return true;
-        if (result == 1) {
-            selfDestruct();
-            return true;
-        }
-        return false;
+            return new KillOutcome(true, false);
+        if (result == 1)
+            return new KillOutcome(true, true);
+        return new KillOutcome(false, false);
     }
 
-    public static boolean killApp(String pkgName) {
+    public static KillOutcome killAppOutcome(String pkgName) {
         if (pkgName == null || pkgName.isEmpty())
-            return false;
+            return new KillOutcome(false, false);
         if (App.PACKAGE_NAME.equals(pkgName)) {
-            selfDestruct();
-            return true;
+            return new KillOutcome(true, true);
         }
 
         int killerMode = App.settings.getInt(App.KILLER_MODE, 1);
         int killLevel = App.settings.getInt(App.KILLER_LEVEL, 1);
 
-        if (!ensureShizukuAccessIfNeeded(killerMode))
-            return false;
+        if (!ensureShizukuAccessIfNeeded(killerMode, true))
+            return new KillOutcome(false, false);
 
+        boolean ok;
         if (killerMode == 1)
-            return SuUtils.killApp(pkgName, killLevel);
-        if (killerMode == 2)
-            return ShizukuUtils.killApp(pkgName, killLevel);
-        if (killerMode == 3)
-            return ShizukuPlusUtils.killApp(pkgName, killLevel);
-        return false;
+            ok = SuUtils.killApp(pkgName, killLevel);
+        else if (killerMode == 2)
+            ok = ShizukuUtils.killApp(pkgName, killLevel);
+        else if (killerMode == 3)
+            ok = ShizukuPlusUtils.killApp(pkgName, killLevel);
+        else
+            ok = false;
+        return new KillOutcome(ok, false);
+    }
+
+    public static boolean killApp(String pkgName) {
+        KillOutcome outcome = killAppOutcome(pkgName);
+        if (outcome.success && outcome.killSelf) {
+            selfDestruct();
+        }
+        return outcome.success;
     }
 
     public static boolean sleep() {
+        return sleep(true);
+    }
+
+    public static boolean sleep(boolean allowInteractivePrompt) {
         int killerMode = App.settings.getInt(App.KILLER_MODE, 1);
-        if (!ensureShizukuAccessIfNeeded(killerMode))
+        if (!ensureShizukuAccessIfNeeded(killerMode, allowInteractivePrompt))
             return false;
 
         if (killerMode == 1)
@@ -117,7 +155,7 @@ public class Killer {
         return false;
     }
 
-    private static void selfDestruct() {
+    public static void selfDestruct() {
         try {
             ActivityManager activityManager = (ActivityManager) App.context.getSystemService(Context.ACTIVITY_SERVICE);
             if (activityManager != null) {

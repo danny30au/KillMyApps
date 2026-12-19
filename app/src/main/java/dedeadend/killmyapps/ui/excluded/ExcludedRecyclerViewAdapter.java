@@ -1,17 +1,9 @@
 package dedeadend.killmyapps.ui.excluded;
 
-import static android.content.Intent.FLAG_ACTIVITY_NEW_TASK;
-
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.graphics.drawable.Drawable;
-import android.net.Uri;
-import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.Interpolator;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -21,6 +13,7 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -29,11 +22,11 @@ import java.util.Set;
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.R;
 import dedeadend.killmyapps.model.AppInfo;
+import dedeadend.killmyapps.util.AppAdapterHelper;
 import dedeadend.killmyapps.util.KillCommandHelper;
 
 public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRecyclerViewAdapter.ViewHolder> {
 
-    private static final Interpolator SCROLL_INTERPOLATOR = new DecelerateInterpolator();
     private static final Object PAYLOAD_TOGGLE = new Object();
 
     private final List<AppInfo> backupAppList = new ArrayList<>();
@@ -44,22 +37,22 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
     private String currentFilter = "";
     private int displayedExcludedCount;
 
-    private final boolean isAppInfoEnabled;
-    private final boolean isLongClickEnabled;
-    private final boolean isShowPackageNameEnabled;
-    private final boolean isScrollAnimationEnabled;
+    private final AppAdapterHelper.DisplayPrefs prefs = new AppAdapterHelper.DisplayPrefs();
     private final Drawable addIcon;
     private final Drawable removeIcon;
 
     public ExcludedRecyclerViewAdapter(OnIconClickListener listener) {
         this.listener = listener;
-        this.isAppInfoEnabled = App.settings.getBoolean(App.CLICK_TO_APP_INFO, true);
-        this.isLongClickEnabled = App.settings.getBoolean(App.LONG_CLICK_TO_MENU, true);
-        this.isShowPackageNameEnabled = App.settings.getBoolean(App.SHOW_PKG_NAME, true);
-        this.isScrollAnimationEnabled = App.settings.getBoolean(App.SHOW_SCROLL_ANIMATION, true);
         this.addIcon = AppCompatResources.getDrawable(App.context, R.drawable.ic_add);
         this.removeIcon = AppCompatResources.getDrawable(App.context, R.drawable.ic_remove);
         setHasStableIds(true);
+    }
+
+    public void refreshPreferences() {
+        boolean showPkgChanged = prefs.reload();
+        if (showPkgChanged && !displayList.isEmpty()) {
+            notifyItemRangeChanged(0, displayList.size());
+        }
     }
 
     public void submitLists(List<AppInfo> excluded, List<AppInfo> included) {
@@ -163,6 +156,12 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
         diffResult.dispatchUpdatesTo(this);
     }
 
+    private static void insertSorted(List<AppInfo> list, AppInfo item) {
+        int index = Collections.binarySearch(list, item);
+        if (index < 0) index = -index - 1;
+        list.add(index, item);
+    }
+
     @Override
     public long getItemId(int position) {
         return KillCommandHelper.fnv1a64(displayList.get(position).getPkgName());
@@ -173,12 +172,12 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(parent.getContext())
                 .inflate(R.layout.recycler_app, parent, false);
-        ViewHolder holder = new ViewHolder(view, isShowPackageNameEnabled);
+        ViewHolder holder = new ViewHolder(view);
 
         holder.add.setOnClickListener(v -> {
             int pos = holder.getBindingAdapterPosition();
             if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return;
-            animateTap(v);
+            AppAdapterHelper.animateTap(v);
             AppInfo clickedApp = displayList.get(pos);
             String pkg = clickedApp.getPkgName();
 
@@ -186,12 +185,17 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                 listener.onRemoveIconClick(clickedApp);
                 excludedSet.remove(pkg);
                 backupExcludedList.remove(clickedApp);
-                backupAppList.add(clickedApp);
+                insertSorted(backupAppList, clickedApp);
 
-                int targetPos = displayList.size() - 1;
                 displayList.remove(pos);
                 displayedExcludedCount = Math.max(0, displayedExcludedCount - 1);
-                displayList.add(clickedApp);
+                int relTarget = Collections.binarySearch(
+                        displayList.subList(displayedExcludedCount, displayList.size()),
+                        clickedApp
+                );
+                if (relTarget < 0) relTarget = -relTarget - 1;
+                int targetPos = displayedExcludedCount + relTarget;
+                displayList.add(targetPos, clickedApp);
                 if (pos != targetPos) {
                     notifyItemMoved(pos, targetPos);
                 }
@@ -200,10 +204,12 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                 listener.onAddIconClick(clickedApp);
                 excludedSet.add(pkg);
                 backupAppList.remove(clickedApp);
-                backupExcludedList.add(clickedApp);
+                insertSorted(backupExcludedList, clickedApp);
 
-                int targetPos = Math.min(displayedExcludedCount, displayList.size() - 1);
                 displayList.remove(pos);
+                int exBound = Math.min(displayedExcludedCount, displayList.size());
+                int targetPos = Collections.binarySearch(displayList.subList(0, exBound), clickedApp);
+                if (targetPos < 0) targetPos = -targetPos - 1;
                 displayList.add(targetPos, clickedApp);
                 displayedExcludedCount++;
                 if (pos != targetPos) {
@@ -213,32 +219,23 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
             }
         });
 
-        if (isAppInfoEnabled) {
-            holder.itemView.setOnClickListener(v -> {
-                int pos = holder.getBindingAdapterPosition();
-                if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return;
-                animateTap(v);
-                String pkg = displayList.get(pos).getPkgName();
-                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                intent.setFlags(FLAG_ACTIVITY_NEW_TASK);
-                intent.setData(Uri.parse("package:" + pkg.trim()));
-                try {
-                    v.getContext().startActivity(intent);
-                } catch (ActivityNotFoundException ignored) {
-                }
-            });
-        }
+        holder.itemView.setOnClickListener(v -> {
+            if (!prefs.appInfoEnabled) return;
+            int pos = holder.getBindingAdapterPosition();
+            if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return;
+            AppAdapterHelper.animateTap(v);
+            AppAdapterHelper.openAppDetails(v.getContext(), displayList.get(pos).getPkgName());
+        });
 
-        if (isLongClickEnabled) {
-            holder.itemView.setOnLongClickListener(v -> {
-                int pos = holder.getBindingAdapterPosition();
-                if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return false;
-                animateTap(v);
-                String pkg = displayList.get(pos).getPkgName();
-                listener.onAppInfoLongClicked(holder.pkgName, pkg);
-                return true;
-            });
-        }
+        holder.itemView.setOnLongClickListener(v -> {
+            if (!prefs.longClickEnabled) return false;
+            int pos = holder.getBindingAdapterPosition();
+            if (pos == RecyclerView.NO_POSITION || pos >= displayList.size()) return false;
+            AppAdapterHelper.animateTap(v);
+            String pkg = displayList.get(pos).getPkgName();
+            listener.onAppInfoLongClicked(holder.pkgName, pkg);
+            return true;
+        });
 
         return holder;
     }
@@ -256,29 +253,13 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         AppInfo item = displayList.get(position);
         holder.name.setText(item.getName());
-        if (isShowPackageNameEnabled) {
+        holder.pkgName.setVisibility(prefs.showPackageNameEnabled ? View.VISIBLE : View.GONE);
+        if (prefs.showPackageNameEnabled) {
             holder.pkgName.setText(item.getPkgName());
         }
         holder.icon.setImageDrawable(item.getIcon());
         bindToggleIcon(holder, item.getPkgName());
-
-        if (isScrollAnimationEnabled) {
-            holder.itemView.animate().cancel();
-            holder.itemView.setScaleX(0.85f);
-            holder.itemView.setScaleY(0.85f);
-            holder.itemView.setAlpha(0f);
-            holder.itemView.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .alpha(1f)
-                    .setDuration(220L)
-                    .setInterpolator(SCROLL_INTERPOLATOR)
-                    .start();
-        } else {
-            holder.itemView.setScaleX(1f);
-            holder.itemView.setScaleY(1f);
-            holder.itemView.setAlpha(1f);
-        }
+        AppAdapterHelper.applyScrollAnimation(holder.itemView, prefs.scrollAnimationEnabled);
     }
 
     private void bindToggleIcon(@NonNull ViewHolder holder, String pkgName) {
@@ -293,23 +274,13 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
 
     @Override
     public void onViewRecycled(@NonNull ViewHolder holder) {
-        holder.itemView.animate().cancel();
-        holder.itemView.setScaleX(1f);
-        holder.itemView.setScaleY(1f);
-        holder.itemView.setAlpha(1f);
+        AppAdapterHelper.resetItemView(holder.itemView);
         super.onViewRecycled(holder);
     }
 
     @Override
     public int getItemCount() {
         return displayList.size();
-    }
-
-    private static void animateTap(View v) {
-        v.animate().cancel();
-        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(100L).withEndAction(() ->
-                v.animate().scaleX(1f).scaleY(1f).setDuration(100L).start()
-        ).start();
     }
 
     public interface OnIconClickListener {
@@ -326,13 +297,12 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
         final TextView name;
         final TextView pkgName;
 
-        public ViewHolder(@NonNull View itemView, boolean showPackageName) {
+        public ViewHolder(@NonNull View itemView) {
             super(itemView);
             icon = itemView.findViewById(R.id.app_icon);
             add = itemView.findViewById(R.id.kill_icon);
             name = itemView.findViewById(R.id.app_name);
             pkgName = itemView.findViewById(R.id.package_name);
-            pkgName.setVisibility(showPackageName ? View.VISIBLE : View.GONE);
         }
     }
 }

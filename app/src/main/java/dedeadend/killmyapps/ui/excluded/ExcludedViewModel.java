@@ -41,7 +41,7 @@ public class ExcludedViewModel extends ViewModel {
 
     public void refreshList(boolean forceRefreshCache) {
         int gen = refreshGeneration.incrementAndGet();
-        App.executorService.execute(() -> {
+        App.dbExecutorService.execute(() -> {
             List<AppInfo> allApps = AppListHelper.getAppsList(App.context, false, forceRefreshCache);
             List<PKGName> pkgs = App.database.excludedPkgDao().getAll();
 
@@ -76,7 +76,7 @@ public class ExcludedViewModel extends ViewModel {
 
     public void addExcluded(AppInfo appInfo) {
         String pkgName = appInfo.getPkgName();
-        App.executorService.execute(() -> {
+        App.dbExecutorService.execute(() -> {
             PKGName newExcludedItem = new PKGName();
             newExcludedItem.name = pkgName;
             App.database.excludedPkgDao().insert(newExcludedItem);
@@ -85,7 +85,7 @@ public class ExcludedViewModel extends ViewModel {
 
     public void removeExcluded(AppInfo appInfo) {
         String pkgName = appInfo.getPkgName();
-        App.executorService.execute(() -> {
+        App.dbExecutorService.execute(() -> {
             PKGName item = new PKGName();
             item.name = pkgName;
             App.database.excludedPkgDao().delete(item);

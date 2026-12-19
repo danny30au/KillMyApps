@@ -25,29 +25,15 @@ public class SuUtils {
     }
 
     public static int killListOfPackages(List<String> packages, int level) {
-        return runBatch(packages, level, false);
+        return KillCommandHelper.runBatch(packages, level, false, SuUtils::runScript);
     }
 
     public static int killAndSleepPackages(List<String> packages, int level) {
-        return runBatch(packages, level, true);
+        return KillCommandHelper.runBatch(packages, level, true, SuUtils::runScript);
     }
 
     public static boolean sleep() {
         return runScript(KillCommandHelper.buildSleepScript()) == 0;
-    }
-
-    private static int runBatch(List<String> packages, int level, boolean includeSleep) {
-        if (packages == null) return -1;
-        KillCommandHelper.BatchScript batch = KillCommandHelper.buildBatchScript(packages, level, includeSleep);
-        if (batch.targetCount == 0 && !includeSleep) {
-            return batch.killSelf ? 1 : 0;
-        }
-        if (batch.script.isEmpty()) {
-            return batch.killSelf ? 1 : 0;
-        }
-        int exitCode = runScript(batch.script);
-        if (exitCode != 0) return -1;
-        return batch.killSelf ? 1 : 0;
     }
 
     private static int runScript(String script) {

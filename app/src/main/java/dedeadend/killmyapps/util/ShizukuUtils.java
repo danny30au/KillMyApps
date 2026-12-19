@@ -1,6 +1,7 @@
 package dedeadend.killmyapps.util;
 
 import android.content.pm.PackageManager;
+import android.os.Looper;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -15,16 +16,28 @@ public class ShizukuUtils {
     private static final int SHIZUKU_REQ_CODE = 1001;
 
     public static boolean checkShizuku() {
-        return checkShizuku(LogHelper.TAG_SHIZUKU);
+        return checkShizuku(LogHelper.TAG_SHIZUKU, true);
     }
 
-    static boolean checkShizuku(String logTag) {
+    public static boolean checkShizuku(boolean allowInteractivePrompt) {
+        return checkShizuku(LogHelper.TAG_SHIZUKU, allowInteractivePrompt);
+    }
+
+    static boolean checkShizuku(String logTag, boolean allowInteractivePrompt) {
         try {
             if (!Shizuku.pingBinder())
                 return false;
 
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED)
                 return true;
+
+            if (!allowInteractivePrompt)
+                return false;
+
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                LogHelper.create(logTag, "checkShizuku called on main thread while awaiting permission");
+                return false;
+            }
 
             CountDownLatch permissionLatch = new CountDownLatch(1);
             AtomicInteger grantResult = new AtomicInteger(PackageManager.PERMISSION_DENIED);
@@ -63,29 +76,15 @@ public class ShizukuUtils {
     }
 
     public static int killListOfPackages(List<String> packages, int level) {
-        return runBatch(packages, level, false);
+        return KillCommandHelper.runBatch(packages, level, false, ShizukuUtils::runScript);
     }
 
     public static int killAndSleepPackages(List<String> packages, int level) {
-        return runBatch(packages, level, true);
+        return KillCommandHelper.runBatch(packages, level, true, ShizukuUtils::runScript);
     }
 
     public static boolean sleep() {
         return runScript(KillCommandHelper.buildSleepScript()) == 0;
-    }
-
-    private static int runBatch(List<String> packages, int level, boolean includeSleep) {
-        if (packages == null) return -1;
-        KillCommandHelper.BatchScript batch = KillCommandHelper.buildBatchScript(packages, level, includeSleep);
-        if (batch.targetCount == 0 && !includeSleep) {
-            return batch.killSelf ? 1 : 0;
-        }
-        if (batch.script.isEmpty()) {
-            return batch.killSelf ? 1 : 0;
-        }
-        int exitCode = runScript(batch.script);
-        if (exitCode != 0) return -1;
-        return batch.killSelf ? 1 : 0;
     }
 
     private static int runScript(String script) {

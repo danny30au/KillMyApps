@@ -24,47 +24,66 @@ public class QuickActionsHelper {
     public static class Result {
         public final boolean success;
         public final String status;
+        public final boolean killSelf;
 
         public Result(boolean success, String status) {
+            this(success, status, false);
+        }
+
+        public Result(boolean success, String status, boolean killSelf) {
             this.success = success;
             this.status = status;
+            this.killSelf = killSelf;
         }
     }
 
     public static void runAsync(int action, Callback callback) {
+        runAsync(action, callback, true);
+    }
+
+    public static void runAsync(int action, Callback callback, boolean allowInteractivePrompt) {
         App.killExecutorService.execute(() -> {
             Result result = null;
             try {
-                result = execute(action);
+                result = execute(action, allowInteractivePrompt);
             } catch (Exception e) {
                 LogHelper.create(LogHelper.TAG_QUICK_ACTIONS, e.getMessage());
                 result = new Result(false, STATUS_FAILED);
             } finally {
-                if (callback != null) {
-                    final Result finalResult = result != null ? result : new Result(false, STATUS_FAILED);
-                    App.handler.post(() -> callback.onComplete(finalResult));
-                }
+                final Result finalResult = result != null ? result : new Result(false, STATUS_FAILED);
+                App.handler.post(() -> {
+                    if (callback != null) {
+                        callback.onComplete(finalResult);
+                    }
+                    if (finalResult.killSelf) {
+                        App.handler.postDelayed(Killer::selfDestruct, 300L);
+                    }
+                });
             }
         });
     }
 
-    private static Result execute(int action) {
+    private static Result execute(int action, boolean allowInteractivePrompt) {
         if (action == ACTION_KILL) {
             List<String> packages = AppListHelper.getFilteredPackageNames(App.context, true);
             if (packages.isEmpty())
                 return new Result(true, STATUS_ALL_DEAD);
-            if (!Killer.killListOfPackages(packages))
+            Killer.KillOutcome outcome = Killer.executeBatch(packages, false, allowInteractivePrompt);
+            if (!outcome.success)
                 return new Result(false, STATUS_FAILED);
-            return new Result(true, getDeadMessage(packages.size()));
+            return new Result(true, getDeadMessage(packages.size()), outcome.killSelf);
         }
         if (action == ACTION_COMBO) {
             List<String> packages = AppListHelper.getFilteredPackageNames(App.context, true);
-            return Killer.killAndSleepPackages(packages)
-                    ? new Result(true, STATUS_SLEPT)
+            Killer.KillOutcome outcome = Killer.executeBatch(packages, true, allowInteractivePrompt);
+            return outcome.success
+                    ? new Result(true, STATUS_SLEPT, outcome.killSelf)
                     : new Result(false, STATUS_FAILED);
         }
         if (action == ACTION_SLEEP) {
-            return Killer.sleep() ? new Result(true, STATUS_SLEPT) : new Result(false, STATUS_FAILED);
+            return Killer.sleep(allowInteractivePrompt)
+                    ? new Result(true, STATUS_SLEPT)
+                    : new Result(false, STATUS_FAILED);
         }
         return new Result(false, STATUS_FAILED);
     }

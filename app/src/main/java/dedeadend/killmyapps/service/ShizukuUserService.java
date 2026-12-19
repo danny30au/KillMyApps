@@ -17,12 +17,12 @@ public class ShizukuUserService extends IKillAppService.Stub {
 
     @Override
     public int killListOfApps(List<String> packages, int level) {
-        return runBatch(packages, level, false);
+        return KillCommandHelper.runBatch(packages, level, false, ShizukuUserService::runScript);
     }
 
     @Override
     public int killAndSleep(List<String> packages, int level) {
-        return runBatch(packages, level, true);
+        return KillCommandHelper.runBatch(packages, level, true, ShizukuUserService::runScript);
     }
 
     @Override
@@ -33,20 +33,6 @@ public class ShizukuUserService extends IKillAppService.Stub {
     @Override
     public void destroy() {
         System.exit(0);
-    }
-
-    private static int runBatch(List<String> packages, int level, boolean includeSleep) {
-        if (packages == null) return -1;
-        KillCommandHelper.BatchScript batch = KillCommandHelper.buildBatchScript(packages, level, includeSleep);
-        if (batch.targetCount == 0 && !includeSleep) {
-            return batch.killSelf ? 1 : 0;
-        }
-        if (batch.script.isEmpty()) {
-            return batch.killSelf ? 1 : 0;
-        }
-        int exitCode = runScript(batch.script);
-        if (exitCode != 0) return -1;
-        return batch.killSelf ? 1 : 0;
     }
 
     private static int runScript(String script) {
