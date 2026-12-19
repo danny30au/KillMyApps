@@ -62,19 +62,66 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Build Release APK (unsigned)
+      - name: Build Release APK
         run: ./gradlew assembleRelease --stacktrace
+
+      - name: Sign Release APK and verify signatures
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS_DIR="$(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Signing release APK with configured GitHub release keystore..."
+            SIGN_KEYSTORE="$RUNNER_TEMP/release.keystore"
+            tr -d '[:space:]' <<< "$KEYSTORE_BASE64" | base64 --decode > "$SIGN_KEYSTORE"
+            export SIGN_STORE_PASS="$KEYSTORE_PASSWORD"
+            export SIGN_KEY_ALIAS="$KEY_ALIAS"
+            export SIGN_KEY_PASS="$KEY_PASSWORD"
+          else
+            echo "Release keystore secrets not set; signing release APK with debug.keystore so it can be installed..."
+            SIGN_KEYSTORE="$PWD/debug.keystore"
+            export SIGN_STORE_PASS="android"
+            export SIGN_KEY_ALIAS="androiddebugkey"
+            export SIGN_KEY_PASS="android"
+          fi
+
+          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED_APK="$RUNNER_TEMP/app-release-aligned.apk"
+          SIGNED_APK="app/build/outputs/apk/release/app-release.apk"
+
+          "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$APKSIGNER" sign \
+            --ks "$SIGN_KEYSTORE" \
+            --ks-pass env:SIGN_STORE_PASS \
+            --ks-key-alias "$SIGN_KEY_ALIAS" \
+            --key-pass env:SIGN_KEY_PASS \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+
+          rm -f "$UNSIGNED_APK" "$ALIGNED_APK" "$RUNNER_TEMP/release.keystore"
+
+          echo "Verifying debug APK signature..."
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          echo "Verifying release APK signature..."
+          "$APKSIGNER" verify --print-certs "$SIGNED_APK"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: KillMyApps-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Upload Release APK (unsigned)
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: KillMyApps-release-unsigned-apk
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: warn
+          name: KillMyApps-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
