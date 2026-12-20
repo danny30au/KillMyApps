@@ -43,12 +43,15 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
+        <!-- Drawable is assigned lazily in HomeFragment the first time the empty state is shown. -->
         <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/all_dead_image"
             android:layout_width="128dp"
             android:layout_height="128dp"
             android:layout_gravity="center"
             android:layout_margin="16dp"
-            app:srcCompat="@drawable/luffy" />
+            android:importantForAccessibility="no"
+            tools:srcCompat="@drawable/luffy" />
 
         <TextView
             android:layout_width="wrap_content"

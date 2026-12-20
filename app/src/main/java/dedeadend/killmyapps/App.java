@@ -62,6 +62,12 @@ public class App extends Application {
     public static ExecutorService dbExecutorService;
     /** Serialized single-thread executor dedicated to root/Shizuku shell and kill operations. */
     public static ExecutorService killExecutorService;
+    /**
+     * Single-thread executor at default priority for loads the user is actively waiting on
+     * (e.g. the home app list). Background priority would let it be starved by the UI and
+     * render threads during the CPU-contended cold start window.
+     */
+    public static ExecutorService uiLoadExecutorService;
     public static Handler handler;
     public static volatile boolean isFirstRun;
     private Locale lastLocale;
@@ -82,6 +88,8 @@ public class App extends Application {
         executorService = Executors.newFixedThreadPool(2, new BackgroundThreadFactory("kma-io-"));
         dbExecutorService = Executors.newSingleThreadExecutor(new BackgroundThreadFactory("kma-db-"));
         killExecutorService = Executors.newSingleThreadExecutor(new BackgroundThreadFactory("kma-kill-"));
+        uiLoadExecutorService = Executors.newSingleThreadExecutor(
+                new BackgroundThreadFactory("kma-ui-", Process.THREAD_PRIORITY_DEFAULT));
         isFirstRun = settings.getBoolean("isFirstRun", true);
         if (isFirstRun)
             settings.edit().putBoolean("isFirstRun", false).apply();
@@ -100,7 +108,10 @@ public class App extends Application {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+        // UI_HIDDEN fires every time the user briefly leaves (e.g. to App Info) — keep the
+        // label/icon caches then so returning doesn't reload every icon. Only drop them once
+        // the process is actually in the background LRU list and at risk of being reclaimed.
+        if (level >= TRIM_MEMORY_BACKGROUND) {
             AppListHelper.clearCaches();
         }
     }
@@ -142,16 +153,22 @@ public class App extends Application {
 
     private static final class BackgroundThreadFactory implements ThreadFactory {
         private final String prefix;
+        private final int priority;
         private final AtomicInteger counter = new AtomicInteger(1);
 
         BackgroundThreadFactory(String prefix) {
+            this(prefix, Process.THREAD_PRIORITY_BACKGROUND);
+        }
+
+        BackgroundThreadFactory(String prefix, int priority) {
             this.prefix = prefix;
+            this.priority = priority;
         }
 
         @Override
         public Thread newThread(@NonNull Runnable r) {
             Thread t = new Thread(() -> {
-                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+                Process.setThreadPriority(priority);
                 r.run();
             }, prefix + counter.getAndIncrement());
             t.setDaemon(false);

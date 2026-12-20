@@ -53,9 +53,15 @@ public class HomeFragment extends Fragment {
     };
 
     @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // Created before view inflation so the ViewModel's initial list prefetch starts ASAP.
+        homeViewModel = new ViewModelProvider(this).get(HomeViewModel.class);
+    }
+
+    @Override
     public View onCreateView(@NonNull LayoutInflater inflater,
                              ViewGroup container, Bundle savedInstanceState) {
-        homeViewModel = new ViewModelProvider(this).get(HomeViewModel.class);
         binding = FragmentHomeBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
@@ -138,7 +144,7 @@ public class HomeFragment extends Fragment {
         if (searchEditText != null && searchEditText.length() > 0) {
             searchEditText.setText("");
         }
-        homeViewModel.refreshList(false);
+        homeViewModel.onScreenResumed();
     }
 
     @Override
@@ -181,6 +187,9 @@ public class HomeFragment extends Fragment {
         }
 
         if (isEmpty) {
+            if (binding.allDeadImage.getDrawable() == null) {
+                binding.allDeadImage.setImageResource(R.drawable.luffy);
+            }
             binding.killAllBtn.setVisibility(View.GONE);
             binding.allDead.setAlpha(0f);
             binding.allDead.setVisibility(View.VISIBLE);

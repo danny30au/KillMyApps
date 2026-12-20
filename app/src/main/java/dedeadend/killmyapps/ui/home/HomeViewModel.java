@@ -18,9 +18,27 @@ public class HomeViewModel extends ViewModel {
 
     private final MutableLiveData<List<AppInfo>> appsList = new MutableLiveData<>();
     private final AtomicInteger refreshGeneration = new AtomicInteger();
+    /** True until the first onResume, so it doesn't duplicate the constructor's prefetch. */
+    private boolean initialLoadInFlight;
+
+    public HomeViewModel() {
+        // Kick off the first load immediately instead of waiting for onResume, so the
+        // PackageManager/icon work overlaps with fragment view inflation on cold start.
+        initialLoadInFlight = true;
+        refreshList(false);
+    }
 
     public LiveData<List<AppInfo>> getAppsList() {
         return appsList;
+    }
+
+    /** Called from the fragment's onResume. Skips the very first call (prefetch already running). */
+    public void onScreenResumed() {
+        if (initialLoadInFlight) {
+            initialLoadInFlight = false;
+            return;
+        }
+        refreshList(false);
     }
 
     public void refreshList() {
@@ -29,7 +47,7 @@ public class HomeViewModel extends ViewModel {
 
     public void refreshList(boolean forceRefreshCache) {
         int gen = refreshGeneration.incrementAndGet();
-        App.executorService.execute(() -> {
+        App.uiLoadExecutorService.execute(() -> {
             List<AppInfo> apps = AppListHelper.getFilteredAppsList(App.context, false, forceRefreshCache);
             Collections.sort(apps);
 
