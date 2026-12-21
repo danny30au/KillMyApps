@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.os.PowerManager;
 
 import java.util.Calendar;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.util.AutoKillHelper;
@@ -19,7 +20,8 @@ public class AutoKillReceiver extends BroadcastReceiver {
     public static final String ACTION_SCREEN_OFF_KILL = "dedeadend.killmyapps.action.SCREEN_OFF_KILL";
     private static final int ALARM_REQUEST_CODE = 2001;
     private static final int SCREEN_OFF_ALARM_REQUEST_CODE = 2002;
-    private static final long KILL_WAKE_LOCK_TIMEOUT_MS = 30_000L;
+    private static final long KILL_WAKE_LOCK_TIMEOUT_MS = 50_000L;
+    private static final long BROADCAST_GUARD_MS = 45_000L;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -34,7 +36,7 @@ public class AutoKillReceiver extends BroadcastReceiver {
             if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
                 AutoKillHelper.clearScreenOffStartTime();
             }
-            if (App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false))
+            if (App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false) && AutoKillHelper.hasNotificationPermission())
                 scheduleDailyAlarm(context);
             else
                 cancelDailyAlarm(context);
@@ -50,7 +52,7 @@ public class AutoKillReceiver extends BroadcastReceiver {
         if (!ACTION_SCHEDULED_KILL.equals(action))
             return;
 
-        if (!App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false)) {
+        if (!App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false) || !AutoKillHelper.hasNotificationPermission()) {
             cancelDailyAlarm(context);
             return;
         }
@@ -65,17 +67,12 @@ public class AutoKillReceiver extends BroadcastReceiver {
             );
             wakeLock.acquire(KILL_WAKE_LOCK_TIMEOUT_MS);
         }
-        final PowerManager.WakeLock activeWakeLock = wakeLock;
-        final PendingResult pendingResult = goAsync();
+        final Runnable finishOnce = createGuardedFinisher(goAsync(), wakeLock);
         try {
-            AutoKillHelper.executeScheduledKillFromAlarm(() -> {
-                releaseWakeLock(activeWakeLock);
-                pendingResult.finish();
-            });
+            AutoKillHelper.executeScheduledKillFromAlarm(finishOnce);
         } catch (RuntimeException e) {
             LogHelper.create(LogHelper.TAG_AUTO_KILL, e.getMessage());
-            releaseWakeLock(activeWakeLock);
-            pendingResult.finish();
+            finishOnce.run();
         }
     }
 
@@ -100,18 +97,32 @@ public class AutoKillReceiver extends BroadcastReceiver {
             wakeLock.acquire(KILL_WAKE_LOCK_TIMEOUT_MS);
         }
 
-        final PowerManager.WakeLock activeWakeLock = wakeLock;
-        final PendingResult pendingResult = goAsync();
+        final Runnable finishOnce = createGuardedFinisher(goAsync(), wakeLock);
         try {
-            AutoKillHelper.executeScreenOffKill(() -> {
-                releaseWakeLock(activeWakeLock);
-                pendingResult.finish();
-            }, false);
+            AutoKillHelper.executeScreenOffKill(finishOnce, false);
         } catch (RuntimeException e) {
             LogHelper.create(LogHelper.TAG_AUTO_KILL, e.getMessage());
-            releaseWakeLock(activeWakeLock);
-            pendingResult.finish();
+            finishOnce.run();
         }
+    }
+
+    private static Runnable createGuardedFinisher(PendingResult pendingResult, PowerManager.WakeLock wakeLock) {
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        final Runnable[] timeoutRef = new Runnable[1];
+        final Runnable finishOnce = () -> {
+            if (!finished.compareAndSet(false, true))
+                return;
+            if (timeoutRef[0] != null && App.handler != null) {
+                App.handler.removeCallbacks(timeoutRef[0]);
+            }
+            releaseWakeLock(wakeLock);
+            pendingResult.finish();
+        };
+        if (App.handler != null) {
+            timeoutRef[0] = finishOnce;
+            App.handler.postDelayed(finishOnce, BROADCAST_GUARD_MS);
+        }
+        return finishOnce;
     }
 
     private static void releaseWakeLock(PowerManager.WakeLock wakeLock) {
@@ -146,7 +157,9 @@ public class AutoKillReceiver extends BroadcastReceiver {
     }
 
     public static void scheduleDailyAlarm(Context context) {
-        if (App.settings == null || !App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false)) {
+        if (App.settings == null
+                || !App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false)
+                || !AutoKillHelper.hasNotificationPermission()) {
             cancelDailyAlarm(context);
             return;
         }

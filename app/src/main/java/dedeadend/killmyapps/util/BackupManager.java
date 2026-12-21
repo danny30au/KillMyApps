@@ -28,10 +28,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.data.excludedPkgDao;
 import dedeadend.killmyapps.model.PKGName;
+import dedeadend.killmyapps.widget.BaseWidgetProvider;
 
 public class BackupManager {
 
@@ -109,9 +112,6 @@ public class BackupManager {
         if (App.database == null || App.settings == null)
             throw new BackupException("The app database or settings are not initialized.");
 
-        excludedPkgDao dao = App.database.excludedPkgDao();
-        List<PKGName> previousPackages = dao.getAll();
-        Map<String, ?> previousSettings = App.settings.getAll();
         List<PKGName> newPackages = new ArrayList<>(backup.packages.size());
         for (String packageName : backup.packages) {
             PKGName item = new PKGName();
@@ -119,33 +119,62 @@ public class BackupManager {
             newPackages.add(item);
         }
 
-        try {
-            replacePackages(newPackages);
-        } catch (RuntimeException e) {
-            throw new BackupException("Could not restore the app selection. Existing data was kept.", e);
-        }
-
+        Map<String, ?> previousSettings = App.settings.getAll();
         List<String> updatedKeys = new ArrayList<>(backup.settings.keySet());
         updatedKeys.add(App.SELECTION_MODE);
 
-        try {
-            SharedPreferences.Editor editor = App.settings.edit();
-            for (Map.Entry<String, Object> entry : backup.settings.entrySet())
-                putPreferenceValue(editor, entry.getKey(), entry.getValue());
-            editor.putInt(App.SELECTION_MODE, backup.selectionMode);
+        runOnDbExecutor(() -> {
+            excludedPkgDao dao = App.database.excludedPkgDao();
+            List<PKGName> previousPackages = dao.getAll();
 
-            if (!editor.commit())
-                throw rollbackRestore(previousPackages, previousSettings, updatedKeys, null);
-        } catch (BackupException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            throw rollbackRestore(previousPackages, previousSettings, updatedKeys, e);
-        }
+            try {
+                replacePackages(newPackages);
+            } catch (RuntimeException e) {
+                throw new BackupException("Could not restore the app selection. Existing data was kept.", e);
+            }
+
+            try {
+                SharedPreferences.Editor editor = App.settings.edit();
+                for (Map.Entry<String, Object> entry : backup.settings.entrySet())
+                    putPreferenceValue(editor, entry.getKey(), entry.getValue());
+                editor.putInt(App.SELECTION_MODE, backup.selectionMode);
+
+                if (!editor.commit())
+                    throw rollbackRestore(previousPackages, previousSettings, updatedKeys, null);
+            } catch (BackupException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                throw rollbackRestore(previousPackages, previousSettings, updatedKeys, e);
+            }
+            return null;
+        });
 
         App.handler.post(() -> {
             App.setAppThemeMode();
             App.initAutoKillServicesAfterRestore();
+            BaseWidgetProvider.refreshAllMultiWidgets(context);
         });
+    }
+
+    private static <T> T runOnDbExecutor(Callable<T> task) throws BackupException {
+        if (App.dbExecutorService == null) {
+            throw new BackupException("The app database executor is not initialized.");
+        }
+        try {
+            return App.dbExecutorService.submit(task).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BackupException("Backup operation was interrupted.", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof BackupException) {
+                throw (BackupException) cause;
+            }
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            throw new BackupException("Database operation failed.", cause);
+        }
     }
 
     private static void replacePackages(List<PKGName> newPackages) {

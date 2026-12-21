@@ -3,7 +3,7 @@
     android:initialLayout="@layout/widget_multi_1"
     android:minWidth="250dp"
     android:minHeight="74dp"
-    android:minResizeWidth="220dp"
+    android:minResizeWidth="248dp"
     android:minResizeHeight="70dp"
     android:previewImage="@mipmap/ic_launcher"
     android:previewLayout="@layout/widget_multi_1"

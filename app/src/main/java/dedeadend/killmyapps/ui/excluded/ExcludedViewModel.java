@@ -15,6 +15,7 @@ import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.model.AppInfo;
 import dedeadend.killmyapps.model.PKGName;
 import dedeadend.killmyapps.util.AppListHelper;
+import dedeadend.killmyapps.widget.BaseWidgetProvider;
 
 public class ExcludedViewModel extends ViewModel {
 
@@ -77,9 +78,9 @@ public class ExcludedViewModel extends ViewModel {
     }
 
     private void moveInSelectionState(AppInfo appInfo, boolean toExcluded) {
-        refreshGeneration.incrementAndGet();
         SelectionState current = selectionState.getValue();
         if (current == null || appInfo == null) return;
+        refreshGeneration.incrementAndGet();
         String pkgName = appInfo.getPkgName();
         List<AppInfo> newEx = new ArrayList<>(current.excludedApps);
         List<AppInfo> newInc = new ArrayList<>(current.includedApps);
@@ -102,6 +103,7 @@ public class ExcludedViewModel extends ViewModel {
             PKGName newExcludedItem = new PKGName();
             newExcludedItem.name = pkgName;
             App.database.excludedPkgDao().insert(newExcludedItem);
+            BaseWidgetProvider.refreshAllMultiWidgets(App.context);
         });
     }
 
@@ -112,6 +114,7 @@ public class ExcludedViewModel extends ViewModel {
             PKGName item = new PKGName();
             item.name = pkgName;
             App.database.excludedPkgDao().delete(item);
+            BaseWidgetProvider.refreshAllMultiWidgets(App.context);
         });
     }
 }

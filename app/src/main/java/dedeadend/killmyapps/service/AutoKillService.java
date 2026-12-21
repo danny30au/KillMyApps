@@ -31,7 +31,7 @@ public class AutoKillService extends Service {
     public static final String ACTION_SKIP_SCHEDULED_FALLBACK = "dedeadend.killmyapps.action.SKIP_SCHEDULED_FALLBACK";
     private static final String CHANNEL_ID = "auto_kill_channel";
     private static final int NOTIFICATION_ID = 1001;
-    private static final long IMMEDIATE_KILL_WAKE_LOCK_MS = 30_000L;
+    private static final long IMMEDIATE_KILL_WAKE_LOCK_MS = 50_000L;
 
     private PowerManager.WakeLock currentWakeLock;
     private PowerManager powerManager;
@@ -114,9 +114,11 @@ public class AutoKillService extends Service {
             return;
 
         long startedAtElapsed = SystemClock.elapsedRealtime();
-        App.settings.edit()
-                .putLong(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED, startedAtElapsed)
-                .apply();
+        if (App.autoKillState != null) {
+            App.autoKillState.edit()
+                    .putLong(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED, startedAtElapsed)
+                    .apply();
+        }
         scheduleScreenOffKill(startedAtElapsed);
     }
 
@@ -133,7 +135,9 @@ public class AutoKillService extends Service {
             return;
         }
 
-        long startedAtElapsed = App.settings.getLong(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED, -1L);
+        long startedAtElapsed = App.autoKillState != null
+                ? App.autoKillState.getLong(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED, -1L)
+                : -1L;
         long nowElapsed = SystemClock.elapsedRealtime();
         if (startedAtElapsed <= 0L || startedAtElapsed > nowElapsed) {
             // No valid active countdown from ACTION_SCREEN_OFF (e.g., already killed or rebooted).

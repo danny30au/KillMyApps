@@ -25,6 +25,12 @@ public class AutoKillHelper {
     private static final AtomicLong SCHEDULED_KILL_GENERATION = new AtomicLong();
     private static final AtomicBoolean SCHEDULED_KILL_IN_PROGRESS = new AtomicBoolean();
 
+    public static boolean hasNotificationPermission() {
+        return App.context != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || ContextCompat.checkSelfPermission(App.context, android.Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED);
+    }
+
     public static void syncServiceState() {
         syncServiceState(null);
     }
@@ -36,9 +42,7 @@ public class AutoKillHelper {
             Intent serviceIntent = new Intent(App.context, AutoKillService.class);
             boolean shouldRunService = App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false)
                     || App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false);
-            boolean hasNotificationPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-                    || ContextCompat.checkSelfPermission(App.context, android.Manifest.permission.POST_NOTIFICATIONS)
-                    == PackageManager.PERMISSION_GRANTED;
+            boolean hasNotificationPermission = hasNotificationPermission();
 
             if (!shouldRunService || !hasNotificationPermission) {
                 App.context.stopService(serviceIntent);
@@ -57,11 +61,7 @@ public class AutoKillHelper {
         synchronized (STATE_LOCK) {
             if (App.settings == null || App.context == null)
                 return;
-            boolean hasNotificationPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-                    || ContextCompat.checkSelfPermission(
-                    App.context,
-                    android.Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED;
+            boolean hasNotificationPermission = hasNotificationPermission();
 
             boolean screenOffEnabled = App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false);
             String serviceAction = null;
@@ -73,7 +73,7 @@ public class AutoKillHelper {
             }
 
             boolean scheduledEnabled = App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false);
-            if (scheduledEnabled) {
+            if (scheduledEnabled && hasNotificationPermission) {
                 if (skipScheduledFallback) {
                     SCHEDULED_KILL_GENERATION.incrementAndGet();
                     updateScheduledKillDateForCurrentSettings();
@@ -111,14 +111,13 @@ public class AutoKillHelper {
     }
 
     public static void clearScreenOffStartTime() {
-        if (App.settings != null) {
-            if (App.settings.contains(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED)
-                    || App.settings.contains(App.SCREEN_OFF_AUTO_KILL_START_TIME)) {
-                App.settings.edit()
-                        .remove(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED)
-                        .remove(App.SCREEN_OFF_AUTO_KILL_START_TIME)
-                        .apply();
-            }
+        if (App.autoKillState != null
+                && (App.autoKillState.contains(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED)
+                || App.autoKillState.contains(App.SCREEN_OFF_AUTO_KILL_START_TIME))) {
+            App.autoKillState.edit()
+                    .remove(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED)
+                    .remove(App.SCREEN_OFF_AUTO_KILL_START_TIME)
+                    .apply();
         }
     }
 
@@ -233,11 +232,13 @@ public class AutoKillHelper {
     }
 
     private static boolean isScheduledKillExecutedFor(int dateKey) {
-        return App.settings.getInt(App.SCHEDULED_AUTO_KILL_DATE, 0) == dateKey;
+        return App.autoKillState != null && App.autoKillState.getInt(App.SCHEDULED_AUTO_KILL_DATE, 0) == dateKey;
     }
 
     private static void markScheduledKillExecutedFor(int dateKey) {
-        App.settings.edit().putInt(App.SCHEDULED_AUTO_KILL_DATE, dateKey).apply();
+        if (App.autoKillState != null) {
+            App.autoKillState.edit().putInt(App.SCHEDULED_AUTO_KILL_DATE, dateKey).apply();
+        }
     }
 
     private static void markScheduledKillExecutedToday() {
@@ -252,7 +253,7 @@ public class AutoKillHelper {
     public static void onScheduledSettingsChanged(boolean enabled) {
         synchronized (STATE_LOCK) {
             SCHEDULED_KILL_GENERATION.incrementAndGet();
-            if (enabled) {
+            if (enabled && hasNotificationPermission()) {
                 updateScheduledKillDateForCurrentSettings();
                 AutoKillReceiver.scheduleDailyAlarm(App.context);
             } else {
@@ -271,8 +272,8 @@ public class AutoKillHelper {
     }
 
     private static void clearScheduledKillDateIfPresent() {
-        if (App.settings.contains(App.SCHEDULED_AUTO_KILL_DATE))
-            App.settings.edit().remove(App.SCHEDULED_AUTO_KILL_DATE).apply();
+        if (App.autoKillState != null && App.autoKillState.contains(App.SCHEDULED_AUTO_KILL_DATE))
+            App.autoKillState.edit().remove(App.SCHEDULED_AUTO_KILL_DATE).apply();
     }
 
     private static int getTodayDateKey() {

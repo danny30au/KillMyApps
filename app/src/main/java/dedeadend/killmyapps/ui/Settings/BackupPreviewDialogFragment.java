@@ -25,6 +25,7 @@ public class BackupPreviewDialogFragment extends DialogFragment {
 
     public static final String RESULT_KEY = "killmyapps_backup_restored";
     private static final String ARG_BACKUP_URI = "backup_uri";
+    private static final String STATE_HANDLED_COMPLETION = "handled_completion";
 
     public static class PreviewViewModel extends ViewModel {
         static final int STATE_IDLE = 0;
@@ -122,6 +123,9 @@ public class BackupPreviewDialogFragment extends DialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        if (savedInstanceState != null) {
+            handledCompletion = savedInstanceState.getBoolean(STATE_HANDLED_COMPLETION, false);
+        }
         viewModel = new ViewModelProvider(this).get(PreviewViewModel.class);
         binding = DialogBackupPreviewBinding.inflate(getLayoutInflater());
         return new AlertDialog.Builder(requireContext())
@@ -130,6 +134,12 @@ public class BackupPreviewDialogFragment extends DialogFragment {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Restore", null)
                 .create();
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_HANDLED_COMPLETION, handledCompletion);
     }
 
     @Override

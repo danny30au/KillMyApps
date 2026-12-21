@@ -8,6 +8,7 @@ import java.util.Objects;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.util.AutoKillHelper;
+import dedeadend.killmyapps.widget.BaseWidgetProvider;
 
 public class SettingsViewModel extends ViewModel {
 
@@ -93,18 +94,29 @@ public class SettingsViewModel extends ViewModel {
         loadSettings();
         if (scheduleChanged)
             AutoKillHelper.onScheduledSettingsChanged(restoredEnabled);
+        BaseWidgetProvider.refreshAllMultiWidgets(App.context);
     }
 
     private void updateInt(MutableLiveData<Integer> target, String key, int value) {
+        updateInt(target, key, value, false);
+    }
+
+    private void updateInt(MutableLiveData<Integer> target, String key, int value, boolean refreshWidgets) {
         if (Objects.equals(target.getValue(), value)) return;
         App.settings.edit().putInt(key, value).apply();
         target.setValue(value);
+        if (refreshWidgets) BaseWidgetProvider.refreshAllMultiWidgets(App.context);
     }
 
     private void updateBoolean(MutableLiveData<Boolean> target, String key, boolean value) {
+        updateBoolean(target, key, value, false);
+    }
+
+    private void updateBoolean(MutableLiveData<Boolean> target, String key, boolean value, boolean refreshWidgets) {
         if (Objects.equals(target.getValue(), value)) return;
         App.settings.edit().putBoolean(key, value).apply();
         target.setValue(value);
+        if (refreshWidgets) BaseWidgetProvider.refreshAllMultiWidgets(App.context);
     }
 
     public void setThemeMode(int mode) {
@@ -115,7 +127,7 @@ public class SettingsViewModel extends ViewModel {
     }
 
     public void setKillerMode(int mode) {
-        updateInt(killerMode, App.KILLER_MODE, mode);
+        updateInt(killerMode, App.KILLER_MODE, mode, true);
     }
 
     public void setKillLevel(int level) {
@@ -123,39 +135,39 @@ public class SettingsViewModel extends ViewModel {
     }
 
     public void setListMode(int mode) {
-        updateInt(listMode, App.LIST_MODE, mode);
+        updateInt(listMode, App.LIST_MODE, mode, true);
     }
 
     public void setSelectionMode(int mode) {
-        updateInt(selectionMode, App.SELECTION_MODE, mode);
+        updateInt(selectionMode, App.SELECTION_MODE, mode, true);
     }
 
     public void setHideKillMyApps(boolean hide) {
-        updateBoolean(hideKillMyApps, App.HIDE_KILL_MY_APPS, hide);
+        updateBoolean(hideKillMyApps, App.HIDE_KILL_MY_APPS, hide, true);
     }
 
     public void setHideDefaultLauncher(boolean hide) {
-        updateBoolean(hideDefaultLauncher, App.HIDE_DEFAULT_LAUNCHER, hide);
+        updateBoolean(hideDefaultLauncher, App.HIDE_DEFAULT_LAUNCHER, hide, true);
     }
 
     public void setHideDefaultAlarm(boolean hide) {
-        updateBoolean(hideDefaultAlarm, App.HIDE_DEFAULT_ALARM, hide);
+        updateBoolean(hideDefaultAlarm, App.HIDE_DEFAULT_ALARM, hide, true);
     }
 
     public void setHideDefaultKeyboard(boolean hide) {
-        updateBoolean(hideDefaultKeyboard, App.HIDE_DEFAULT_KEYBOARD, hide);
+        updateBoolean(hideDefaultKeyboard, App.HIDE_DEFAULT_KEYBOARD, hide, true);
     }
 
     public void setHideDefaultDialer(boolean hide) {
-        updateBoolean(hideDefaultDialer, App.HIDE_DEFAULT_DIALER, hide);
+        updateBoolean(hideDefaultDialer, App.HIDE_DEFAULT_DIALER, hide, true);
     }
 
     public void setHideDefaultSMS(boolean hide) {
-        updateBoolean(hideDefaultSMS, App.HIDE_DEFAULT_SMS, hide);
+        updateBoolean(hideDefaultSMS, App.HIDE_DEFAULT_SMS, hide, true);
     }
 
     public void setHideCriticalSystemApps(boolean hide) {
-        updateBoolean(hideCriticalSystemApps, App.HIDE_CRITICAL_SYSTEM_APPS, hide);
+        updateBoolean(hideCriticalSystemApps, App.HIDE_CRITICAL_SYSTEM_APPS, hide, true);
     }
 
     public void setShowAppsPkgName(boolean show) {

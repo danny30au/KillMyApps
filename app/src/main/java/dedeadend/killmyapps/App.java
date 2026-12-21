@@ -53,6 +53,8 @@ public class App extends Application {
 
     public static volatile Database database;
     public static SharedPreferences settings;
+    /** Un-backed-up runtime state for boot/day-scoped auto-kill tracking. */
+    public static SharedPreferences autoKillState;
     public static Context context;
     /** Pool for fast non-blocking PackageManager and backup I/O at background CPU priority. */
     public static ExecutorService executorService;
@@ -80,11 +82,18 @@ public class App extends Application {
             return;
         }
         settings = getSharedPreferences("settings", MODE_PRIVATE);
+        autoKillState = getSharedPreferences("auto_kill_state", MODE_PRIVATE);
         if (settings.getInt(KILLER_MODE, 1) == 0) {
             settings.edit().putInt(KILLER_MODE, 1).apply();
         }
-        if (settings.contains(SCREEN_OFF_AUTO_KILL_START_TIME)) {
-            settings.edit().remove(SCREEN_OFF_AUTO_KILL_START_TIME).apply();
+        if (settings.contains(SCREEN_OFF_AUTO_KILL_START_TIME)
+                || settings.contains(SCREEN_OFF_AUTO_KILL_START_ELAPSED)
+                || settings.contains(SCHEDULED_AUTO_KILL_DATE)) {
+            settings.edit()
+                    .remove(SCREEN_OFF_AUTO_KILL_START_TIME)
+                    .remove(SCREEN_OFF_AUTO_KILL_START_ELAPSED)
+                    .remove(SCHEDULED_AUTO_KILL_DATE)
+                    .apply();
         }
         Configuration config = getResources().getConfiguration();
         lastLocale = config.getLocales().get(0);

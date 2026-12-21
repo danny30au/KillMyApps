@@ -15,6 +15,7 @@ import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.data.Killer;
 import dedeadend.killmyapps.model.AppInfo;
 import dedeadend.killmyapps.util.AppListHelper;
+import dedeadend.killmyapps.widget.BaseWidgetProvider;
 
 public class HomeViewModel extends ViewModel {
 
@@ -78,11 +79,11 @@ public class HomeViewModel extends ViewModel {
     }
 
     private void removePackage(String pkgName) {
-        refreshGeneration.incrementAndGet();
         List<AppInfo> current = appsList.getValue();
         if (current == null || current.isEmpty()) {
             return;
         }
+        refreshGeneration.incrementAndGet();
         List<AppInfo> updated = new ArrayList<>(current.size());
         for (AppInfo app : current) {
             if (!pkgName.equals(app.getPkgName())) {
@@ -102,7 +103,6 @@ public class HomeViewModel extends ViewModel {
         }
         List<AppInfo> current = appsList.getValue();
         if (current == null || current.isEmpty()) {
-            onResultListener.onKillSuccessfully(0);
             return false;
         }
         killAllInProgress = true;
@@ -118,6 +118,7 @@ public class HomeViewModel extends ViewModel {
                 killAllInProgress = false;
                 if (outcome.success) {
                     clearList();
+                    BaseWidgetProvider.refreshAllMultiWidgets(App.context);
                     onResultListener.onKillSuccessfully(packages.size());
                     if (outcome.killSelf) {
                         App.handler.postDelayed(Killer::selfDestruct, 300L);
@@ -141,6 +142,7 @@ public class HomeViewModel extends ViewModel {
                 inFlightPackages.remove(pkgName);
                 if (outcome.success) {
                     removePackage(pkgName);
+                    BaseWidgetProvider.refreshAllMultiWidgets(App.context);
                     onResultListener.onKillSuccessfully(1);
                     if (outcome.killSelf) {
                         App.handler.postDelayed(Killer::selfDestruct, 300L);

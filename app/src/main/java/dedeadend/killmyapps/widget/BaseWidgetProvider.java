@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -31,10 +32,54 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
     private static final String EXTRA_ACTION = "widget_action";
     private static final String EXTRA_WIDGET_ID = AppWidgetManager.EXTRA_APPWIDGET_ID;
     private static final long RESET_DELAY_MS = 3000L;
+    private static final long BROADCAST_GUARD_MS = 45_000L;
 
     private static final AtomicBoolean isActionInProgress = new AtomicBoolean(false);
     private static final Map<Integer, Runnable> pendingResetRunnables = new ConcurrentHashMap<>();
     private static final Map<Integer, String> lastTargetCounts = new ConcurrentHashMap<>();
+
+    public static void refreshAllMultiWidgets(Context context) {
+        refreshMultiWidgets(context, AppWidgetManager.INVALID_APPWIDGET_ID);
+    }
+
+    private static void refreshMultiWidgets(Context context, int excludeWidgetId) {
+        if (context == null) return;
+        Context appContext = context.getApplicationContext();
+        AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
+        if (manager == null) return;
+        Class<?>[] providers = new Class<?>[]{MultiWidget1Provider.class, MultiWidget2Provider.class};
+        for (Class<?> provider : providers) {
+            int[] ids = manager.getAppWidgetIds(new ComponentName(appContext, provider));
+            if (ids == null) continue;
+            for (int id : ids) {
+                if (id == excludeWidgetId) continue;
+                Intent refreshIntent = new Intent(appContext, provider);
+                refreshIntent.setAction(ACTION_REFRESH);
+                refreshIntent.putExtra(EXTRA_WIDGET_ID, id);
+                refreshIntent.setData(Uri.parse("killmyapps://widget/refresh/" + provider.getSimpleName() + "/" + id));
+                appContext.sendBroadcast(refreshIntent);
+            }
+        }
+    }
+
+    private static Runnable createGuardedFinisher(PendingResult pendingResult) {
+        if (pendingResult == null) return null;
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        final Runnable[] timeoutRef = new Runnable[1];
+        final Runnable finishOnce = () -> {
+            if (!finished.compareAndSet(false, true))
+                return;
+            if (timeoutRef[0] != null && App.handler != null) {
+                App.handler.removeCallbacks(timeoutRef[0]);
+            }
+            pendingResult.finish();
+        };
+        if (App.handler != null) {
+            timeoutRef[0] = finishOnce;
+            App.handler.postDelayed(finishOnce, BROADCAST_GUARD_MS);
+        }
+        return finishOnce;
+    }
 
     protected enum WidgetState {
         IDLE, PROCESSING, SUCCESS, FAILED
@@ -91,7 +136,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
         }
         if (getTargetCountViewId() != 0 && appWidgetIds.length > 0) {
             final Context appContext = context.getApplicationContext();
-            final PendingResult pendingResult = goAsync();
+            final Runnable finishOnce = createGuardedFinisher(goAsync());
             try {
                 App.executorService.execute(() -> {
                     try {
@@ -116,12 +161,12 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                             }
                         }
                     } finally {
-                        pendingResult.finish();
+                        if (finishOnce != null) finishOnce.run();
                     }
                 });
             } catch (RuntimeException e) {
                 LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, e.getMessage());
-                pendingResult.finish();
+                if (finishOnce != null) finishOnce.run();
             }
         }
     }
@@ -148,7 +193,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                 cancelPendingReset(context, widgetId);
                 AppWidgetManager manager = AppWidgetManager.getInstance(context);
                 updateWidget(context.getApplicationContext(), manager, widgetId, getIdleStatus(), WidgetState.IDLE);
-                refreshCount(context, widgetId, getTargetCountViewId() != 0 ? goAsync() : null);
+                refreshCount(context, widgetId, getTargetCountViewId() != 0 ? createGuardedFinisher(goAsync()) : null);
             }
             return;
         }
@@ -156,7 +201,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
         if (ACTION_REFRESH.equals(intentAction) && getRefreshViewId() != 0) {
             int widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
             if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                refreshCount(context, widgetId, goAsync());
+                refreshCount(context, widgetId, createGuardedFinisher(goAsync()));
             }
             return;
         }
@@ -177,7 +222,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
             final AppWidgetManager manager = AppWidgetManager.getInstance(context);
             final Context appContext = context.getApplicationContext();
             cancelPendingReset(appContext, widgetId);
-            final PendingResult pendingResult = goAsync();
+            final Runnable finishOnce = createGuardedFinisher(goAsync());
             try {
                 updateWidget(appContext, manager, widgetId,
                         action == QuickActionsHelper.ACTION_SLEEP
@@ -190,14 +235,17 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                         updateWidget(appContext, manager, widgetId, result.status,
                                 result.success ? WidgetState.SUCCESS : WidgetState.FAILED);
                         scheduleReset(appContext, manager, widgetId);
-                        refreshCount(appContext, widgetId, pendingResult);
+                        refreshCount(appContext, widgetId, finishOnce);
                         refreshStarted = true;
+                        if (action != QuickActionsHelper.ACTION_SLEEP) {
+                            refreshMultiWidgets(appContext, widgetId);
+                        }
                     } catch (RuntimeException exception) {
                         LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, exception.getMessage());
                     } finally {
                         isActionInProgress.set(false);
-                        if (!refreshStarted) {
-                            pendingResult.finish();
+                        if (!refreshStarted && finishOnce != null) {
+                            finishOnce.run();
                         }
                     }
                 }, false);
@@ -210,7 +258,7 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                     LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, recoveryException.getMessage());
                 } finally {
                     isActionInProgress.set(false);
-                    pendingResult.finish();
+                    if (finishOnce != null) finishOnce.run();
                 }
             }
             return;
@@ -364,16 +412,16 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
         manager.updateAppWidget(widgetId, views);
     }
 
-    private void refreshCount(Context context, int widgetId, PendingResult pendingResult) {
+    private void refreshCount(Context context, int widgetId, Runnable finishOnce) {
         final int countId = getTargetCountViewId();
         if (countId == 0) {
-            if (pendingResult != null) pendingResult.finish();
+            if (finishOnce != null) finishOnce.run();
             return;
         }
 
         final AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager.getAppWidgetInfo(widgetId) == null) {
-            if (pendingResult != null) pendingResult.finish();
+            if (finishOnce != null) finishOnce.run();
             return;
         }
 
@@ -398,12 +446,12 @@ public abstract class BaseWidgetProvider extends AppWidgetProvider {
                         manager.partiallyUpdateAppWidget(widgetId, views);
                     }
                 } finally {
-                    if (pendingResult != null) pendingResult.finish();
+                    if (finishOnce != null) finishOnce.run();
                 }
             });
         } catch (RuntimeException exception) {
             LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, exception.getMessage());
-            if (pendingResult != null) pendingResult.finish();
+            if (finishOnce != null) finishOnce.run();
         }
     }
 

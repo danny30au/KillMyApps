@@ -9,49 +9,59 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
+        app:cardBackgroundColor="?attr/colorSurface"
         app:cardCornerRadius="12dp"
         app:cardElevation="8dp"
+        app:layout_constrainedHeight="true"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout
+        <ScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_margin="16dp"
-            android:orientation="vertical">
+            android:fillViewport="true">
 
-            <androidx.appcompat.widget.AppCompatImageView
-                android:id="@+id/dialog_icon"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_gravity="center"
-                app:srcCompat="@drawable/ic_info" />
-
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="Root/Shizuku Required"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                android:padding="16dp"
+                android:orientation="vertical">
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginVertical="16dp"
-                android:gravity="center"
-                android:justificationMode="inter_word"
-                android:text="All of the KILL features require Root or Shizuku access to operate.\n\nWithout it, you can still use the app, but you'll need to manually kill running apps by tapping on each one and selecting the Force Stop option.\n\nYou can change your preferred mode between Root and Shizuku anytime in the app settings."
-                android:textSize="16sp" />
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/dialog_icon"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_gravity="center"
+                    app:srcCompat="@drawable/ic_info"
+                    app:tint="@color/accent_text" />
 
-            <Button
-                android:id="@+id/close_dialog_btn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:backgroundTint="@color/purple_700"
-                android:text="close" />
-        </LinearLayout>
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="Root/Shizuku Required"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="16dp"
+                    android:gravity="center"
+                    android:justificationMode="inter_word"
+                    android:text="All of the KILL features require Root or Shizuku access to operate.\n\nWithout it, you can still use the app, but you'll need to manually kill running apps by tapping on each one and selecting the Force Stop option.\n\nYou can change your preferred mode between Root and Shizuku anytime in the app settings."
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/close_dialog_btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:backgroundTint="@color/purple_700"
+                    android:text="close"
+                    android:textColor="@color/white" />
+            </LinearLayout>
+        </ScrollView>
     </androidx.cardview.widget.CardView>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

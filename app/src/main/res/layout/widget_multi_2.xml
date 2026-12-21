@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_widget_card_2"
     android:layoutDirection="ltr"
-    android:padding="12dp">
+    android:padding="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,13 +15,14 @@
 
         <LinearLayout
             android:id="@+id/widget_action_combo"
-            android:layout_width="75dp"
+            android:layout_width="64dp"
             android:layout_height="50dp"
             android:background="@drawable/bg_widget_combo_2"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp">
 
             <ImageView
                 android:layout_width="24dp"
@@ -32,16 +33,18 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="KILL + SLEEP"
                 android:textColor="#FFFFFFFF"
-                android:textSize="8sp"
+                android:textSize="7sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="vertical">
@@ -55,9 +58,11 @@
                     android:id="@+id/widget_status"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="KILLABLE APPS"
                     android:textColor="#FFB9B5E7"
-                    android:textSize="12sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
 
                 <ProgressBar
@@ -66,7 +71,7 @@
                     android:layout_width="12dp"
                     android:layout_height="12dp"
                     android:layout_gravity="center_vertical"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
                     android:indeterminate="true"
                     android:indeterminateTint="#FFFFFFFF"
                     android:visibility="gone" />
@@ -85,47 +90,43 @@
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="24sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
 
                 <FrameLayout
                     android:id="@+id/widget_refresh"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_marginStart="6dp"
                     android:background="@drawable/bg_widget_refresh"
                     android:clickable="true"
                     android:focusable="true">
 
                     <ImageView
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_widget_refresh" />
                 </FrameLayout>
-
-                <TextView
-                    android:layout_width="1dp"
-                    android:layout_height="18dp"
-                    android:layout_margin="8dp"
-                    android:background="@color/white" />
-
-                <TextView
-                    android:id="@+id/widget_engine"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="ROOT ENGINE"
-                    android:textColor="#FFBDB6E8"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/widget_engine"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="ROOT ENGINE"
+                android:textColor="#FFBDB6E8"
+                android:textSize="8sp"
+                android:textStyle="bold" />
 
         </LinearLayout>
 
         <LinearLayout
-            android:layout_width="75dp"
+            android:layout_width="64dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:gravity="center_vertical"
             android:orientation="vertical">
 
@@ -147,7 +148,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="KILL"
                     android:textColor="#FFF4F1FF"
                     android:textSize="8sp"
@@ -158,7 +161,7 @@
                 android:id="@+id/widget_action_sleep"
                 android:layout_width="match_parent"
                 android:layout_height="25dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:background="@drawable/bg_widget_secondary_2"
                 android:clickable="true"
                 android:focusable="true"
@@ -173,7 +176,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="SLEEP"
                     android:textColor="#FFF4F1FF"
                     android:textSize="8sp"

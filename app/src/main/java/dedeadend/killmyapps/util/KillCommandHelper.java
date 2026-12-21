@@ -17,7 +17,7 @@ public final class KillCommandHelper {
 
     public static final String CMD_SLEEP = "cmd input keyevent 223 2>/dev/null || input keyevent 223";
     private static final int DRAIN_BUFFER_SIZE = 2048;
-    private static final long EXECUTE_TIMEOUT_SECONDS = 120L;
+    private static final long EXECUTE_TIMEOUT_SECONDS = 30L;
     private static final long FNV1A_64_OFFSET = 0xcbf29ce484222325L;
     private static final long FNV1A_64_PRIME = 0x100000001b3L;
 
@@ -154,9 +154,11 @@ public final class KillCommandHelper {
 
             case 2:
                 sb.append("cmd activity force-stop ").append(pkgName).append(" || status=1\n");
-                sb.append("(cmd package suspend ").append(pkgName)
-                        .append(" 2>/dev/null && cmd package unsuspend ").append(pkgName)
-                        .append(" 2>/dev/null) || true\n");
+                sb.append("(s=0; trap '[ \"$s\" = 1 ] && cmd package unsuspend ").append(pkgName)
+                        .append(" 2>/dev/null || true' EXIT TERM INT HUP; ")
+                        .append("if cmd package suspend ").append(pkgName)
+                        .append(" 2>/dev/null; then s=1; cmd package unsuspend ").append(pkgName)
+                        .append(" 2>/dev/null && s=0; fi) || true\n");
                 break;
 
             case 1:
@@ -192,6 +194,9 @@ public final class KillCommandHelper {
                 }
                 os.write(script.getBytes(StandardCharsets.UTF_8));
                 os.flush();
+            } catch (IOException e) {
+                // Child shell may have exited early (e.g., su denied); wait for real exit code below.
+                LogHelper.create(LogHelper.TAG_SU, e.getMessage());
             }
 
             boolean finished = process.waitFor(EXECUTE_TIMEOUT_SECONDS, TimeUnit.SECONDS);

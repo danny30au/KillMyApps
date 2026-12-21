@@ -36,7 +36,7 @@ public class InfoDialogFragment extends DialogFragment {
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
         }
         setCancelable(true);
-        contentView.setOnClickListener(v -> dismiss());
+        contentView.setOnClickListener(v -> dismissAllowingStateLoss());
         View card = contentView.findViewById(R.id.dialog_info_card);
         if (card != null) {
             card.setOnClickListener(v -> {
@@ -45,7 +45,7 @@ public class InfoDialogFragment extends DialogFragment {
         }
 
         Button close = contentView.findViewById(R.id.close_dialog_btn);
-        close.setOnClickListener(v -> dismiss());
+        close.setOnClickListener(v -> dismissAllowingStateLoss());
 
         View icon = contentView.findViewById(R.id.dialog_icon);
         objectAnimator = ObjectAnimator.ofPropertyValuesHolder(icon,

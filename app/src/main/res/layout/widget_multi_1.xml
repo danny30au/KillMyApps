@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_widget_card_1"
     android:layoutDirection="ltr"
-    android:padding="12dp">
+    android:padding="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -16,8 +16,8 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:minWidth="100dp"
-            android:paddingEnd="8dp"
+            android:minWidth="76dp"
+            android:paddingEnd="6dp"
             android:gravity="center_vertical"
             android:orientation="vertical">
 
@@ -25,9 +25,11 @@
                 android:id="@+id/widget_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="TARGETS"
                 android:textColor="#FFB9A9C2"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -42,21 +44,21 @@
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="24sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
 
                 <FrameLayout
                     android:id="@+id/widget_refresh"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_marginStart="6dp"
                     android:background="@drawable/bg_widget_refresh"
                     android:clickable="true"
                     android:focusable="true">
 
                     <ImageView
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_widget_refresh" />
                 </FrameLayout>
@@ -64,10 +66,10 @@
                 <ProgressBar
                     android:id="@+id/widget_progress"
                     style="?android:attr/progressBarStyleSmall"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
                     android:layout_gravity="center_vertical"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="4dp"
                     android:indeterminate="true"
                     android:indeterminateTint="#FFFFFFFF"
                     android:visibility="gone" />
@@ -77,6 +79,8 @@
                 android:id="@+id/widget_engine"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="ROOT ENGINE"
                 android:textColor="#FFD6A9C7"
                 android:textSize="8sp"
@@ -99,7 +103,8 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:paddingHorizontal="2dp">
 
                 <ImageView
                     android:layout_width="20dp"
@@ -110,6 +115,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="KILL"
                     android:textColor="#FFFFFFFF"
                     android:textSize="8sp"
@@ -121,13 +128,14 @@
                 android:id="@+id/widget_action_combo"
                 android:layout_width="0dp"
                 android:layout_height="50dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_widget_combo_1"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:paddingHorizontal="2dp">
 
                 <ImageView
                     android:layout_width="20dp"
@@ -138,22 +146,25 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="KILL + SLEEP"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="8sp"
+                    android:textSize="7sp"
                     android:textStyle="bold" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/widget_action_sleep"
                 android:layout_width="0dp"
                 android:layout_height="50dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_widget_sleep_1"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:paddingHorizontal="2dp">
 
                 <ImageView
                     android:layout_width="20dp"
@@ -164,6 +175,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="SLEEP"
                     android:textColor="#FFFFFFFF"
                     android:textSize="8sp"

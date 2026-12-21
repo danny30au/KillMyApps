@@ -127,7 +127,7 @@ public class ShizukuPlusUtils {
             boolean connected = latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             if (!connected) {
                 clearPendingBind(latch);
-                return false;
+                return isServiceAlive();
             }
             return isServiceAlive();
         } catch (InterruptedException e) {
@@ -160,11 +160,19 @@ public class ShizukuPlusUtils {
     }
 
     private static void invalidateService(IKillAppService service) {
+        ServiceConnection staleConnection = null;
         synchronized (BIND_LOCK) {
             if (killAppService == service) {
                 killAppService = null;
                 bindLatch = null;
+                staleConnection = activeConnection;
                 activeConnection = null;
+            }
+        }
+        if (staleConnection != null) {
+            try {
+                Shizuku.unbindUserService(createUserServiceArgs(), staleConnection, false);
+            } catch (Exception ignored) {
             }
         }
     }
