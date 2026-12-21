@@ -41,7 +41,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
   const [infoDialogOpen, setInfoDialogOpen] = useState(false);
-  const [inspectedApp, setInspectedApp] = useState<InstalledApp | null>(null);
+  const [inspectedPkgName, setInspectedPkgName] = useState<string | null>(null);
   const [backupPreviewState, setBackupPreviewState] = useState<{
     open: boolean;
     preview: BackupPreviewData | null;
@@ -133,6 +133,14 @@ export function App() {
     );
   }, [appsState, softKilledTemp]);
 
+  const inspectedApp = useMemo(
+    () =>
+      inspectedPkgName
+        ? effectiveAppsForHome.find((a) => a.pkgName === inspectedPkgName) ?? null
+        : null,
+    [effectiveAppsForHome, inspectedPkgName]
+  );
+
   const unfilteredRunningApps = useMemo(
     () => getFilteredRunningApps(effectiveAppsForHome, settings, selectedPackages, ''),
     [effectiveAppsForHome, settings, selectedPackages]
@@ -168,8 +176,11 @@ export function App() {
     setSettings((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleKillSingleApp = (app: InstalledApp) => {
-    if (killInFlightRef.current) return;
+  const handleKillSingleApp = (app: InstalledApp): boolean => {
+    if (killInFlightRef.current) {
+      showToast('info', 'Another kill is already in progress');
+      return false;
+    }
     killInFlightRef.current = true;
     showToast('loading', 'Killing...');
     killTimerRef.current = window.setTimeout(() => {
@@ -198,6 +209,7 @@ export function App() {
 
       showToast('success', `"${app.name}" is dead`);
     }, 180);
+    return true;
   };
 
   const handleManualStopApp = (app: InstalledApp) => {
@@ -459,7 +471,7 @@ export function App() {
             onKillApp={handleKillSingleApp}
             onKillAll={handleKillAllApps}
             onRefresh={handleRefreshHome}
-            onInspectApp={setInspectedApp}
+            onInspectApp={(app) => setInspectedPkgName(app.pkgName)}
             onCopyPkg={handleCopyPkgName}
             onOpenInfo={() => setInfoDialogOpen(true)}
           />
@@ -474,7 +486,7 @@ export function App() {
             onAdd={handleAddToSelection}
             onRemove={handleRemoveFromSelection}
             onRefresh={handleRefreshSelection}
-            onInspectApp={setInspectedApp}
+            onInspectApp={(app) => setInspectedPkgName(app.pkgName)}
             onCopyPkg={handleCopyPkgName}
           />
         )}
@@ -554,7 +566,7 @@ export function App() {
         app={inspectedApp}
         killLevel={settings.killLevel}
         engineAccessGranted={settings.engineAccessGranted}
-        onClose={() => setInspectedApp(null)}
+        onClose={() => setInspectedPkgName(null)}
         onForceStop={handleKillSingleApp}
         onManualStop={handleManualStopApp}
         onCopyPkg={handleCopyPkgName}

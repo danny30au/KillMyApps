@@ -4,6 +4,9 @@ import type { BackupPreviewData, InstalledApp, KillLevel } from '../types';
 import { APP_PACKAGE_NAME } from '../data/appsCatalog';
 import { buildSingleKillScript } from '../utils/killCommands';
 
+const openModalStack: symbol[] = [];
+let savedBodyOverflow: string | null = null;
+
 function ModalFrame({
   labelledBy,
   onClose,
@@ -20,6 +23,13 @@ function ModalFrame({
   onCloseRef.current = onClose;
 
   useEffect(() => {
+    const modalToken = Symbol('modal');
+    if (openModalStack.length === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    openModalStack.push(modalToken);
+
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
 
@@ -36,6 +46,7 @@ function ModalFrame({
     initial?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (openModalStack[openModalStack.length - 1] !== modalToken) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onCloseRef.current();
@@ -62,7 +73,15 @@ function ModalFrame({
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      previouslyFocused?.focus();
+      const idx = openModalStack.lastIndexOf(modalToken);
+      if (idx !== -1) openModalStack.splice(idx, 1);
+      if (openModalStack.length === 0 && savedBodyOverflow !== null) {
+        document.body.style.overflow = savedBodyOverflow;
+        savedBodyOverflow = null;
+      }
+      if (previouslyFocused && previouslyFocused.isConnected) {
+        previouslyFocused.focus();
+      }
     };
   }, []);
 

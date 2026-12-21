@@ -41,7 +41,7 @@ function getKillCommandsForPackage(pkgName: string, level: KillLevel): string[] 
     case 2: // Killer
       return [
         `cmd activity force-stop ${pkgName} || status=1`,
-        `(cmd package suspend ${pkgName} 2>/dev/null && cmd package unsuspend ${pkgName} 2>/dev/null) || true`,
+        `(s=0; trap '[ "$s" = 1 ] && cmd package unsuspend ${pkgName} 2>/dev/null || true' EXIT TERM INT HUP; if cmd package suspend ${pkgName} 2>/dev/null; then s=1; cmd package unsuspend ${pkgName} 2>/dev/null && s=0; fi) || true`,
       ];
     case 1: // Deep (default)
     default:

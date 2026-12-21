@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent } from 'react';
+import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { Copy } from 'lucide-react';
 import type { InstalledApp } from '../types';
 import { PauseKillIcon, SelectionActionCircleIcon } from './Icons';
@@ -30,12 +30,14 @@ export function AppRow({
 }: AppRowProps) {
   const longPressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const cancelLongPress = (resetFired = false) => {
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+    pointerStartRef.current = null;
     if (resetFired) {
       longPressedRef.current = false;
     }
@@ -48,11 +50,32 @@ export function AppRow({
   const startLongPress = (e: PointerEvent<HTMLElement>) => {
     if (!longClickToMenu || e.button !== 0) return;
     cancelLongPress(true);
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
+      pointerStartRef.current = null;
       longPressedRef.current = true;
       onCopyPkg(app.pkgName);
     }, 520);
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLElement>) => {
+    const start = pointerStartRef.current;
+    if (!start) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+      cancelLongPress(false);
+    }
+  };
+
+  const handleContextMenu = (e: MouseEvent<HTMLElement>) => {
+    if (!longClickToMenu) return;
+    e.preventDefault();
+    const alreadyCopied = longPressedRef.current;
+    cancelLongPress(false);
+    longPressedRef.current = true;
+    if (!alreadyCopied) {
+      onCopyPkg(app.pkgName);
+    }
   };
 
   const handleRowClick = () => {
@@ -106,30 +129,32 @@ export function AppRow({
         showScrollAnimation ? 'animate-kma-row' : ''
       }`}
     >
-      {clickToAppInfo || longClickToMenu ? (
+      {clickToAppInfo ? (
         <button
           type="button"
           onClick={handleRowClick}
           onPointerDown={startLongPress}
+          onPointerMove={handlePointerMove}
           onPointerUp={() => cancelLongPress(false)}
           onPointerLeave={() => cancelLongPress(true)}
           onPointerCancel={() => cancelLongPress(true)}
-          onContextMenu={(e) => {
-            if (longClickToMenu) {
-              e.preventDefault();
-              cancelLongPress(true);
-              onCopyPkg(app.pkgName);
-            }
-          }}
-          className={`flex items-center gap-3.5 flex-1 min-w-0 text-left rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EC407A] ${
-            clickToAppInfo ? 'cursor-pointer' : 'cursor-default'
-          }`}
-          aria-label={clickToAppInfo ? `Open app info for ${app.name}` : app.name}
+          onContextMenu={handleContextMenu}
+          className="flex items-center gap-3.5 flex-1 min-w-0 text-left rounded-lg py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EC407A]"
+          aria-label={`Open app info for ${app.name}`}
         >
           {rowIdentityContent}
         </button>
       ) : (
-        <div className="flex items-center gap-3.5 flex-1 min-w-0 text-left rounded-lg py-1 cursor-default">
+        <div
+          onClick={longClickToMenu ? handleRowClick : undefined}
+          onPointerDown={longClickToMenu ? startLongPress : undefined}
+          onPointerMove={longClickToMenu ? handlePointerMove : undefined}
+          onPointerUp={longClickToMenu ? () => cancelLongPress(false) : undefined}
+          onPointerLeave={longClickToMenu ? () => cancelLongPress(true) : undefined}
+          onPointerCancel={longClickToMenu ? () => cancelLongPress(true) : undefined}
+          onContextMenu={longClickToMenu ? handleContextMenu : undefined}
+          className="flex items-center gap-3.5 flex-1 min-w-0 text-left rounded-lg py-1 cursor-default"
+        >
           {rowIdentityContent}
         </div>
       )}
