@@ -47,7 +47,7 @@ export interface AppSettings {
   screenOffAutoKillDelay: number; // 0..15 minutes
   scheduledAutoKill: boolean;
   scheduledAutoKillHour: number; // 0..23
-  scheduledAutoKillMinute: number; // 0 | 30
+  scheduledAutoKillMinute: 0 | 30;
   engineAccessGranted: boolean;
 }
 

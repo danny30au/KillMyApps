@@ -15,7 +15,7 @@
 KillMyApps is an Android utility for terminating running applications through **Root** or **Shizuku**. It helps extend battery life, improve gaming performance, and free up system resources. **It also helps reduce intrusive notifications, unwanted background activity, tracking and telemetry**.
 
 > [!IMPORTANT]
-> All of the kill features requires **Root** or **Shizuku** access. Without any of these, Android's standard **Force Stop** action must be used manually for individual applications.
+> All of the kill features require **Root** or **Shizuku** access. Without any of these, Android's standard **Force Stop** action must be used manually for individual applications.
 
 
 ## ✨ Features
@@ -28,7 +28,7 @@ KillMyApps is an Android utility for terminating running applications through **
 - 🛑 **Hide Critical Apps**: Keep critical applications out of the list by hiding essential system applications, default user apps, and KillMyApps itself.
 - ⏰ **Auto Killer**: Automatically terminate running applications when the screen turns off or at a scheduled daily time.
 - 💾 **Backup & Restore**: Back up your settings and app selections to local storage and restore them whenever needed.
-- 🫧 **Quick Settings Tile**: Run actions directly from Android Quick Settings.
+- 🫧 **Quick Settings Tiles**: Run Kill, Sleep, or Kill+Sleep directly from 3 Android Quick Settings tiles.
 - 🧩 **Home Screen Widgets**: Choose from 9 widget variants to quickly access actions.
 - 💧 **Launcher Shortcuts**: Access Kill, Sleep and Kill+Sleep directly from your launcher.
 - 🔋 **Save Battery**: Stop unnecessary background activity that can continue consuming battery.

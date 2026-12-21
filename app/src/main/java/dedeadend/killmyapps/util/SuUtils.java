@@ -4,20 +4,6 @@ import java.util.List;
 
 public class SuUtils {
 
-    public static boolean checkSU() {
-        Process process = null;
-        try {
-            process = new ProcessBuilder("su").redirectErrorStream(true).start();
-            return KillCommandHelper.executeProcess(process, "exit\n", true) == 0;
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SU, e.getMessage());
-            return false;
-        } finally {
-            if (process != null && process.isAlive())
-                process.destroyForcibly();
-        }
-    }
-
     public static boolean killApp(String pkgName, int level) {
         String script = KillCommandHelper.buildSingleKillScript(pkgName, level);
         if (script == null) return false;
@@ -37,16 +23,16 @@ public class SuUtils {
     }
 
     private static int runScript(String script) {
-        Process process = null;
         try {
-            process = new ProcessBuilder("su").redirectErrorStream(true).start();
+            Process process = new ProcessBuilder("su").redirectErrorStream(true).start();
             return KillCommandHelper.executeProcess(process, script, true);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LogHelper.create(LogHelper.TAG_SU, e.getMessage());
+            return -1;
         } catch (Exception e) {
             LogHelper.create(LogHelper.TAG_SU, e.getMessage());
             return -1;
-        } finally {
-            if (process != null && process.isAlive())
-                process.destroyForcibly();
         }
     }
 }

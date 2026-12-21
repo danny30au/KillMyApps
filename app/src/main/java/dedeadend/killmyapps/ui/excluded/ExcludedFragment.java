@@ -81,9 +81,10 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
     @Override
     public void onStart() {
         super.onStart();
-        MainActivity mainActivity = (MainActivity) requireActivity();
-        searchEditText = mainActivity.getSearchEditText();
-        searchEditText.addTextChangedListener(searchWatcher);
+        if (getActivity() instanceof MainActivity) {
+            searchEditText = ((MainActivity) getActivity()).getSearchEditText();
+            searchEditText.addTextChangedListener(searchWatcher);
+        }
         if (adapter != null) {
             adapter.refreshPreferences();
         }
@@ -107,12 +108,17 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
     public void onStop() {
         if (searchEditText != null) {
             searchEditText.removeTextChangedListener(searchWatcher);
+            searchEditText = null;
         }
         super.onStop();
     }
 
     @Override
     public void onDestroyView() {
+        if (binding != null) {
+            binding.excludedRecyclerView.setAdapter(null);
+        }
+        searchEditText = null;
         adapter = null;
         binding = null;
         super.onDestroyView();

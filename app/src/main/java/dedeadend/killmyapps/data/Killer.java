@@ -38,7 +38,9 @@ public class Killer {
             return false;
         List<String> packages = new ArrayList<>(appList.size());
         for (AppInfo app : appList) {
-            packages.add(app.getPkgName());
+            if (app != null && app.getPkgName() != null) {
+                packages.add(app.getPkgName());
+            }
         }
         return killListOfPackages(packages);
     }
@@ -72,7 +74,7 @@ public class Killer {
      * allowing callers to update UI/widgets/broadcasts before calling {@link #selfDestruct()}.
      */
     public static KillOutcome executeBatch(List<String> packages, boolean includeSleep, boolean allowInteractivePrompt) {
-        if (packages == null)
+        if (packages == null || App.settings == null)
             return new KillOutcome(false, false);
         int killerMode = App.settings.getInt(App.KILLER_MODE, 1);
         int killLevel = App.settings.getInt(App.KILLER_LEVEL, 1);
@@ -105,7 +107,7 @@ public class Killer {
     }
 
     public static KillOutcome killAppOutcome(String pkgName) {
-        if (pkgName == null || pkgName.isEmpty())
+        if (pkgName == null || pkgName.isEmpty() || App.settings == null)
             return new KillOutcome(false, false);
         if (App.PACKAGE_NAME.equals(pkgName)) {
             return new KillOutcome(true, true);
@@ -142,6 +144,8 @@ public class Killer {
     }
 
     public static boolean sleep(boolean allowInteractivePrompt) {
+        if (App.settings == null)
+            return false;
         int killerMode = App.settings.getInt(App.KILLER_MODE, 1);
         if (!ensureShizukuAccessIfNeeded(killerMode, allowInteractivePrompt))
             return false;
@@ -162,7 +166,11 @@ public class Killer {
                 List<ActivityManager.AppTask> appTasks = activityManager.getAppTasks();
                 if (appTasks != null) {
                     for (ActivityManager.AppTask task : appTasks) {
-                        task.finishAndRemoveTask();
+                        if (task == null) continue;
+                        try {
+                            task.finishAndRemoveTask();
+                        } catch (RuntimeException ignored) {
+                        }
                     }
                 }
             }

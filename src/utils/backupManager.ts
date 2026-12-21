@@ -1,6 +1,6 @@
-import type { AppSettings, BackupPayload, BackupPreviewData, SelectionMode } from '../types';
-import { APP_VERSION } from '../data/appsCatalog';
-import { isSafePackageName } from './killCommands';
+import type { AppSettings, BackupPayload, BackupPreviewData, SelectionMode } from '../types.ts';
+import { APP_VERSION } from '../data/appsCatalog.ts';
+import { isSafePackageName } from './killCommands.ts';
 
 export const BACKUP_FORMAT_NAME = 'killmyapps-backup';
 export const BACKUP_FORMAT_VERSION = 1;
@@ -8,9 +8,9 @@ export const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
 export const MAX_PACKAGE_COUNT = 10000;
 
 export function createDefaultFileName(now = new Date()): string {
-  const yyyy = now.getUTCFullYear();
-  const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(now.getUTCDate()).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
   return `KillMyApps-Backup-${yyyy}-${mm}-${dd}.json`;
 }
 
@@ -60,13 +60,15 @@ export function formatBackupDate(createdAt: string): string {
 }
 
 export function formatDelayLabel(minutes: number): string {
-  if (minutes <= 0) return 'Delay: Off';
-  if (minutes === 1) return 'Delay: 1 Minute';
-  return `Delay: ${minutes} Minutes`;
+  if (!Number.isFinite(minutes) || minutes <= 0) return 'Delay: Off';
+  const clamped = Math.min(15, Math.floor(minutes));
+  if (clamped === 1) return 'Delay: 1 Minute';
+  return `Delay: ${clamped} Minutes`;
 }
 
 export function formatScheduledTimeLabel(timeSlot: number): string {
-  const clamped = Math.max(0, Math.min(47, Math.floor(timeSlot)));
+  const safeSlot = Number.isFinite(timeSlot) ? timeSlot : 7;
+  const clamped = Math.max(0, Math.min(47, Math.floor(safeSlot)));
   const hour = Math.floor(clamped / 2);
   const minute = clamped % 2 === 0 ? '00' : '30';
   return `Around: ${String(hour).padStart(2, '0')}:${minute}`;
@@ -77,18 +79,26 @@ export function createBackupPayload(
   selectedPackages: string[],
   now = new Date()
 ): BackupPayload {
-  if (selectedPackages.length > MAX_PACKAGE_COUNT) {
+  const uniquePackages = new Set<string>();
+  for (const rawPkg of selectedPackages) {
+    const pkg = rawPkg.trim();
+    if (!isSafePackageName(pkg)) {
+      throw new Error('The selection contains an invalid package name.');
+    }
+    uniquePackages.add(pkg);
+  }
+  if (uniquePackages.size > MAX_PACKAGE_COUNT) {
     throw new Error('The selection contains too many packages to back up.');
   }
 
-  return {
+  const payload: BackupPayload = {
     format: BACKUP_FORMAT_NAME,
     version: BACKUP_FORMAT_VERSION,
     createdAt: createUtcTimestamp(now),
     appVersion: APP_VERSION,
     selection: {
       mode: settings.selectionMode,
-      packages: [...selectedPackages],
+      packages: Array.from(uniquePackages),
     },
     settings: {
       themeMode: settings.themeMode,
@@ -113,6 +123,12 @@ export function createBackupPayload(
       scheduledAutoKillMinute: settings.scheduledAutoKillMinute,
     },
   };
+
+  if (new TextEncoder().encode(JSON.stringify(payload, null, 2)).length > MAX_BACKUP_BYTES) {
+    throw new Error('The backup is too large.');
+  }
+
+  return payload;
 }
 
 function readInteger(
@@ -242,6 +258,7 @@ export function parseAndValidateBackup(
   if (scheduledAutoKillMinute !== 0 && scheduledAutoKillMinute !== 30) {
     throw new Error('The backup contains an invalid scheduled time.');
   }
+  const validatedMinute = scheduledAutoKillMinute as 0 | 30;
 
   const settingsObj: Omit<AppSettings, 'engineAccessGranted'> = {
     themeMode,
@@ -264,7 +281,7 @@ export function parseAndValidateBackup(
     screenOffAutoKillDelay,
     scheduledAutoKill,
     scheduledAutoKillHour,
-    scheduledAutoKillMinute,
+    scheduledAutoKillMinute: validatedMinute,
   };
 
   return {
@@ -275,6 +292,6 @@ export function parseAndValidateBackup(
     selectionMode,
     packages: Array.from(uniquePackages),
     settings: settingsObj,
-    settingsCount: 20, // 19 settings keys + selectionMode (matches BackupManager.getSettingsCount())
+    settingsCount: Object.keys(settingsObj).length, // 20 settings keys + selectionMode = 21
   };
 }

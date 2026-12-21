@@ -63,6 +63,10 @@ public class ShizukuUtils {
             } finally {
                 Shizuku.removeRequestPermissionResultListener(listener);
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LogHelper.create(logTag, e.getMessage());
+            return false;
         } catch (Exception e) {
             LogHelper.create(logTag, e.getMessage());
             return false;
@@ -88,16 +92,16 @@ public class ShizukuUtils {
     }
 
     private static int runScript(String script) {
-        Process process = null;
         try {
-            process = Shizuku.newProcess(new String[]{"sh"}, null, null);
+            Process process = Shizuku.newProcess(new String[]{"sh"}, null, null);
             return KillCommandHelper.executeProcess(process, script, false);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LogHelper.create(LogHelper.TAG_SHIZUKU, e.getMessage());
+            return -1;
         } catch (Exception e) {
             LogHelper.create(LogHelper.TAG_SHIZUKU, e.getMessage());
             return -1;
-        } finally {
-            if (process != null && process.isAlive())
-                process.destroyForcibly();
         }
     }
 }

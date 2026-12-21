@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import java.lang.ref.WeakReference;
 import java.util.List;
 
 import dedeadend.killmyapps.App;
@@ -32,7 +33,8 @@ public class HomeFragment extends Fragment {
     private HomeViewModel homeViewModel;
     private HomeRecyclerViewAdapter adapter;
     private EditText searchEditText;
-    private boolean killAllInProgress;
+    private CapsuleToast activeToast;
+    private int activeToastSeq;
     private Boolean lastEmptyState;
 
     private final TextWatcher searchWatcher = new TextWatcher() {
@@ -76,30 +78,36 @@ public class HomeFragment extends Fragment {
         adapter = new HomeRecyclerViewAdapter(new HomeRecyclerViewAdapter.OnItemClickListener() {
             @Override
             public void onKillButtonClicked(String pkgName, String name) {
-                CapsuleToast capsuleToast = CapsuleToast.showLoading(getActivity(), "Killing...");
-                homeViewModel.onKillSingleAppClicked(pkgName, new HomeViewModel.OnResultListener() {
+                if (homeViewModel.isKillAllInProgress()) return;
+                WeakReference<HomeFragment> fragmentRef = new WeakReference<>(HomeFragment.this);
+                final int toastSeq = ++activeToastSeq;
+                boolean started = homeViewModel.onKillSingleAppClicked(pkgName, new HomeViewModel.OnResultListener() {
                     @Override
                     public void onKillSuccessfully(int count) {
-                        if (binding == null || !isAdded()) return;
-                        adapter.itemKilled(pkgName);
-                        if (capsuleToast != null) {
-                            capsuleToast.updateSuccess("\"" + name + "\" is dead");
+                        HomeFragment fragment = fragmentRef.get();
+                        if (fragment == null || fragment.binding == null || !fragment.isAdded()) return;
+                        if (fragment.activeToastSeq == toastSeq && fragment.activeToast != null) {
+                            fragment.activeToast.updateSuccess("\"" + name + "\" is dead");
                         }
-                        if (adapter.getTotalCount() == 0) {
-                            updateEmptyState(true);
-                            homeViewModel.checkForRefresh();
+                        if (fragment.adapter != null && fragment.adapter.getTotalCount() == 0) {
+                            fragment.updateEmptyState(true);
+                            fragment.homeViewModel.checkForRefresh();
                         }
                     }
 
                     @Override
                     public void onKillFailed() {
-                        if (binding == null || !isAdded()) return;
-                        if (capsuleToast != null) {
-                            capsuleToast.updateError("Failed");
+                        HomeFragment fragment = fragmentRef.get();
+                        if (fragment == null || fragment.binding == null || !fragment.isAdded()) return;
+                        if (fragment.activeToastSeq == toastSeq && fragment.activeToast != null) {
+                            fragment.activeToast.updateError("Failed");
                         }
-                        showInfoDialog();
+                        fragment.showInfoDialog();
                     }
                 });
+                if (started) {
+                    activeToast = CapsuleToast.showLoading(getActivity(), "Killing...");
+                }
             }
 
             @Override
@@ -116,8 +124,7 @@ public class HomeFragment extends Fragment {
         homeViewModel.getAppsList().observe(getViewLifecycleOwner(), this::onAppsListChanged);
         setListeners();
 
-        if (App.isFirstRun) {
-            App.isFirstRun = false;
+        if (App.consumeFirstRun()) {
             showInfoDialog();
         }
     }
@@ -125,9 +132,10 @@ public class HomeFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
-        MainActivity mainActivity = (MainActivity) requireActivity();
-        searchEditText = mainActivity.getSearchEditText();
-        searchEditText.addTextChangedListener(searchWatcher);
+        if (getActivity() instanceof MainActivity) {
+            searchEditText = ((MainActivity) getActivity()).getSearchEditText();
+            searchEditText.addTextChangedListener(searchWatcher);
+        }
         if (adapter != null) {
             adapter.refreshPreferences();
         }
@@ -151,18 +159,26 @@ public class HomeFragment extends Fragment {
     public void onStop() {
         if (searchEditText != null) {
             searchEditText.removeTextChangedListener(searchWatcher);
+            searchEditText = null;
         }
         if (binding != null) {
             binding.allDead.animate().cancel();
             binding.killAllBtn.animate().cancel();
+            binding.killAllBtn.setScaleX(1f);
+            binding.killAllBtn.setScaleY(1f);
         }
         super.onStop();
     }
 
     @Override
     public void onDestroyView() {
+        if (binding != null) {
+            binding.homeRecyclerView.setAdapter(null);
+        }
+        activeToast = null;
         adapter = null;
         binding = null;
+        searchEditText = null;
         super.onDestroyView();
     }
 
@@ -206,38 +222,40 @@ public class HomeFragment extends Fragment {
         binding.refreshLayout.setOnRefreshListener(() -> homeViewModel.refreshList(true));
 
         binding.killAllBtn.setOnClickListener(v -> {
-            if (killAllInProgress) return;
-            killAllInProgress = true;
-            v.animate().cancel();
-            v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(120L).withEndAction(() ->
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
-            ).start();
-            CapsuleToast capsuleToast = CapsuleToast.showLoading(getActivity(), "Killing...");
-            homeViewModel.onKillAllAppsClicked(new HomeViewModel.OnResultListener() {
+            if (adapter == null || adapter.getTotalCount() == 0) return;
+            WeakReference<HomeFragment> fragmentRef = new WeakReference<>(HomeFragment.this);
+            final int toastSeq = ++activeToastSeq;
+            boolean started = homeViewModel.onKillAllAppsClicked(new HomeViewModel.OnResultListener() {
                 @Override
                 public void onKillSuccessfully(int count) {
-                    killAllInProgress = false;
-                    if (binding == null || !isAdded()) return;
-                    if (capsuleToast != null) {
-                        capsuleToast.updateSuccess(count == 1 ? "1 app is dead" : count + " apps are dead");
+                    HomeFragment fragment = fragmentRef.get();
+                    if (fragment == null || fragment.binding == null || !fragment.isAdded()) return;
+                    if (fragment.activeToastSeq == toastSeq && fragment.activeToast != null) {
+                        fragment.activeToast.updateSuccess(count == 1 ? "1 app is dead" : count + " apps are dead");
                     }
                 }
 
                 @Override
                 public void onKillFailed() {
-                    killAllInProgress = false;
-                    if (binding == null || !isAdded()) return;
-                    if (capsuleToast != null) {
-                        capsuleToast.updateError("Failed");
+                    HomeFragment fragment = fragmentRef.get();
+                    if (fragment == null || fragment.binding == null || !fragment.isAdded()) return;
+                    if (fragment.activeToastSeq == toastSeq && fragment.activeToast != null) {
+                        fragment.activeToast.updateError("Failed");
                     }
-                    showInfoDialog();
+                    fragment.showInfoDialog();
                 }
             });
+            if (!started) return;
+            v.animate().cancel();
+            v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(120L).withEndAction(() ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+            ).start();
+            activeToast = CapsuleToast.showLoading(getActivity(), "Killing...");
         });
     }
 
     private void showInfoDialog() {
-        if (!isAdded()) return;
+        if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
         if (getParentFragmentManager().findFragmentByTag("info_dialog") == null) {
             new InfoDialogFragment().show(getParentFragmentManager(), "info_dialog");
         }

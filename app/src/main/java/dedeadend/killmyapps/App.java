@@ -3,16 +3,13 @@ package dedeadend.killmyapps;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.content.res.Configuration;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDelegate;
-import androidx.core.content.ContextCompat;
 import androidx.room.Room;
 
 import java.util.Locale;
@@ -48,6 +45,7 @@ public class App extends Application {
     public static final String SCREEN_OFF_AUTO_KILL = "screenOffAutoKill";
     public static final String SCREEN_OFF_AUTO_KILL_DELAY = "screenOffAutoKillDelay";
     public static final String SCREEN_OFF_AUTO_KILL_START_TIME = "screenOffAutoKillStartTime";
+    public static final String SCREEN_OFF_AUTO_KILL_START_ELAPSED = "screenOffAutoKillStartElapsed";
     public static final String SCHEDULED_AUTO_KILL = "scheduledTimeAutoKill";
     public static final String SCHEDULED_AUTO_KILL_HOUR = "scheduledTimeAutoKillHour";
     public static final String SCHEDULED_AUTO_KILL_MINUTE = "scheduledTimeAutoKillMinute";
@@ -71,6 +69,7 @@ public class App extends Application {
     public static Handler handler;
     public static volatile boolean isFirstRun;
     private Locale lastLocale;
+    private int lastNightMode;
 
     @Override
     public void onCreate() {
@@ -81,7 +80,15 @@ public class App extends Application {
             return;
         }
         settings = getSharedPreferences("settings", MODE_PRIVATE);
-        lastLocale = getResources().getConfiguration().getLocales().get(0);
+        if (settings.getInt(KILLER_MODE, 1) == 0) {
+            settings.edit().putInt(KILLER_MODE, 1).apply();
+        }
+        if (settings.contains(SCREEN_OFF_AUTO_KILL_START_TIME)) {
+            settings.edit().remove(SCREEN_OFF_AUTO_KILL_START_TIME).apply();
+        }
+        Configuration config = getResources().getConfiguration();
+        lastLocale = config.getLocales().get(0);
+        lastNightMode = config.uiMode & Configuration.UI_MODE_NIGHT_MASK;
         // Apply night mode before MainActivity inflates to avoid cold-boot recreation & flash.
         setAppThemeMode();
         database = Room.databaseBuilder(context, Database.class, "database").build();
@@ -91,16 +98,32 @@ public class App extends Application {
         uiLoadExecutorService = Executors.newSingleThreadExecutor(
                 new BackgroundThreadFactory("kma-ui-", Process.THREAD_PRIORITY_DEFAULT));
         isFirstRun = settings.getBoolean("isFirstRun", true);
-        if (isFirstRun)
+    }
+
+    /** Marks first run as consumed only once the main UI actually opens. */
+    public static boolean consumeFirstRun() {
+        if (!isFirstRun) {
+            return false;
+        }
+        isFirstRun = false;
+        if (settings != null) {
             settings.edit().putBoolean("isFirstRun", false).apply();
+        }
+        return true;
     }
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         Locale currentLocale = newConfig.getLocales().get(0);
-        if (currentLocale != null && !currentLocale.equals(lastLocale)) {
-            lastLocale = currentLocale;
+        int currentNightMode = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        boolean localeChanged = currentLocale != null && !currentLocale.equals(lastLocale);
+        boolean nightModeChanged = currentNightMode != lastNightMode;
+        if (localeChanged || nightModeChanged) {
+            if (currentLocale != null) {
+                lastLocale = currentLocale;
+            }
+            lastNightMode = currentNightMode;
             AppListHelper.clearCaches();
         }
     }
@@ -117,6 +140,9 @@ public class App extends Application {
     }
 
     public static void setAppThemeMode() {
+        if (settings == null) {
+            return;
+        }
         int themeMode = settings.getInt(THEME_MODE, 0);
         int desiredMode;
         if (themeMode == 1)
@@ -130,25 +156,11 @@ public class App extends Application {
     }
 
     public static void initAutoKillServices() {
-        if (settings.getBoolean(SCREEN_OFF_AUTO_KILL, false)) {
-            boolean hasNotificationPermission = true;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                hasNotificationPermission = ContextCompat.checkSelfPermission(
-                        context,
-                        android.Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED;
-            }
-            if (hasNotificationPermission)
-                AutoKillHelper.enableScreenOffKill();
-            else
-                AutoKillHelper.disableScreenOffKill();
-        } else {
-            AutoKillHelper.disableScreenOffKill();
-        }
-        if (settings.getBoolean(SCHEDULED_AUTO_KILL, false))
-            AutoKillHelper.initializeScheduledKill();
-        else
-            AutoKillHelper.disableScheduledKill();
+        AutoKillHelper.initializeFromSettings(false);
+    }
+
+    public static void initAutoKillServicesAfterRestore() {
+        AutoKillHelper.initializeFromSettings(true);
     }
 
     private static final class BackgroundThreadFactory implements ThreadFactory {

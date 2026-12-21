@@ -1,5 +1,5 @@
-import type { KillLevel } from '../types';
-import { APP_PACKAGE_NAME } from '../data/appsCatalog';
+import type { KillLevel } from '../types.ts';
+import { APP_PACKAGE_NAME } from '../data/appsCatalog.ts';
 
 export const CMD_SLEEP = 'cmd input keyevent 223 2>/dev/null || input keyevent 223';
 

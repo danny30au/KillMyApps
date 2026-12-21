@@ -146,7 +146,9 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                 AppInfo newItem = filtered.get(newItemPosition);
                 boolean wasEx = prevExcludedSnapshot.contains(oldItem.getPkgName());
                 boolean isEx = excludedSet.contains(newItem.getPkgName());
-                return wasEx == isEx && oldItem.getName().equals(newItem.getName());
+                return wasEx == isEx
+                        && oldItem.getName().equals(newItem.getName())
+                        && oldItem.getIcon() == newItem.getIcon();
             }
         });
 
@@ -182,7 +184,6 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
             String pkg = clickedApp.getPkgName();
 
             if (excludedSet.contains(pkg)) {
-                listener.onRemoveIconClick(clickedApp);
                 excludedSet.remove(pkg);
                 backupExcludedList.remove(clickedApp);
                 insertSorted(backupAppList, clickedApp);
@@ -200,8 +201,8 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                     notifyItemMoved(pos, targetPos);
                 }
                 notifyItemChanged(targetPos, PAYLOAD_TOGGLE);
+                listener.onRemoveIconClick(clickedApp);
             } else {
-                listener.onAddIconClick(clickedApp);
                 excludedSet.add(pkg);
                 backupAppList.remove(clickedApp);
                 insertSorted(backupExcludedList, clickedApp);
@@ -216,6 +217,7 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
                     notifyItemMoved(pos, targetPos);
                 }
                 notifyItemChanged(targetPos, PAYLOAD_TOGGLE);
+                listener.onAddIconClick(clickedApp);
             }
         });
 
@@ -275,6 +277,7 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
     @Override
     public void onViewRecycled(@NonNull ViewHolder holder) {
         AppAdapterHelper.resetItemView(holder.itemView);
+        AppAdapterHelper.resetItemView(holder.add);
         super.onViewRecycled(holder);
     }
 

@@ -57,7 +57,7 @@ public class BackupManager {
         if (jsonBytes.length > MAX_BACKUP_BYTES)
             throw new BackupException("The backup is too large.");
 
-        OutputStream outputStream = context.getContentResolver().openOutputStream(destination, "w");
+        OutputStream outputStream = context.getContentResolver().openOutputStream(destination, "wt");
         if (outputStream == null)
             throw new IOException("Android could not open the selected destination file.");
 
@@ -120,7 +120,7 @@ public class BackupManager {
         }
 
         try {
-            replacePackages(previousPackages, newPackages);
+            replacePackages(newPackages);
         } catch (RuntimeException e) {
             throw new BackupException("Could not restore the app selection. Existing data was kept.", e);
         }
@@ -135,20 +135,20 @@ public class BackupManager {
             editor.putInt(App.SELECTION_MODE, backup.selectionMode);
 
             if (!editor.commit())
-                throw rollbackRestore(newPackages, previousPackages, previousSettings, updatedKeys, null);
+                throw rollbackRestore(previousPackages, previousSettings, updatedKeys, null);
         } catch (BackupException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw rollbackRestore(newPackages, previousPackages, previousSettings, updatedKeys, e);
+            throw rollbackRestore(previousPackages, previousSettings, updatedKeys, e);
         }
 
         App.handler.post(() -> {
             App.setAppThemeMode();
-            App.initAutoKillServices();
+            App.initAutoKillServicesAfterRestore();
         });
     }
 
-    private static void replacePackages(List<PKGName> currentPackages, List<PKGName> newPackages) {
+    private static void replacePackages(List<PKGName> newPackages) {
         App.database.runInTransaction(() -> {
             excludedPkgDao dao = App.database.excludedPkgDao();
             dao.deleteAll();
@@ -158,13 +158,12 @@ public class BackupManager {
         });
     }
 
-    private static BackupException rollbackRestore(List<PKGName> appliedPackages,
-                                                   List<PKGName> previousPackages,
+    private static BackupException rollbackRestore(List<PKGName> previousPackages,
                                                    Map<String, ?> previousSettings,
                                                    List<String> updatedKeys,
                                                    RuntimeException cause) {
         boolean settingsRestored = restorePreviousSettings(previousSettings, updatedKeys);
-        boolean packagesRestored = restorePackages(appliedPackages, previousPackages);
+        boolean packagesRestored = restorePackages(previousPackages);
 
         String message = settingsRestored && packagesRestored
                 ? "Could not save backup settings. Previous data was restored."
@@ -192,10 +191,9 @@ public class BackupManager {
         }
     }
 
-    private static boolean restorePackages(List<PKGName> appliedPackages,
-                                           List<PKGName> previousPackages) {
+    private static boolean restorePackages(List<PKGName> previousPackages) {
         try {
-            replacePackages(appliedPackages, previousPackages);
+            replacePackages(previousPackages);
             return true;
         } catch (RuntimeException e) {
             return false;
@@ -293,7 +291,9 @@ public class BackupManager {
             String createdAt = readRequiredString(root, "createdAt");
             if (parseUtcTimestamp(createdAt) == null)
                 throw new BackupException("The backup contains an invalid creation date.");
-            String appVersion = root.optString("appVersion", "Unknown");
+            String appVersion = root.isNull("appVersion")
+                    ? "Unknown"
+                    : root.optString("appVersion", "Unknown");
 
             JSONObject selection = root.getJSONObject("selection");
             int selectionMode = readInteger(selection, "mode", 0, 1);
@@ -318,6 +318,9 @@ public class BackupManager {
 
             addIntegerSetting(settings, settingsJson, "themeMode", App.THEME_MODE, 0, 2);
             addIntegerSetting(settings, settingsJson, "killerMode", App.KILLER_MODE, 0, 3);
+            if (Integer.valueOf(0).equals(settings.get(App.KILLER_MODE))) {
+                settings.put(App.KILLER_MODE, 1);
+            }
             addIntegerSetting(settings, settingsJson, "killLevel", App.KILLER_LEVEL, 0, 2);
             addIntegerSetting(settings, settingsJson, "listMode", App.LIST_MODE, 0, 2);
 

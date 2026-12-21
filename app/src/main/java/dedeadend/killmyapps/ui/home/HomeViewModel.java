@@ -6,7 +6,9 @@ import androidx.lifecycle.ViewModel;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import dedeadend.killmyapps.App;
@@ -18,6 +20,8 @@ public class HomeViewModel extends ViewModel {
 
     private final MutableLiveData<List<AppInfo>> appsList = new MutableLiveData<>();
     private final AtomicInteger refreshGeneration = new AtomicInteger();
+    private final Set<String> inFlightPackages = new HashSet<>();
+    private boolean killAllInProgress;
     /** True until the first onResume, so it doesn't duplicate the constructor's prefetch. */
     private boolean initialLoadInFlight;
 
@@ -73,12 +77,35 @@ public class HomeViewModel extends ViewModel {
         return size;
     }
 
-    public void onKillAllAppsClicked(OnResultListener onResultListener) {
+    private void removePackage(String pkgName) {
+        refreshGeneration.incrementAndGet();
+        List<AppInfo> current = appsList.getValue();
+        if (current == null || current.isEmpty()) {
+            return;
+        }
+        List<AppInfo> updated = new ArrayList<>(current.size());
+        for (AppInfo app : current) {
+            if (!pkgName.equals(app.getPkgName())) {
+                updated.add(app);
+            }
+        }
+        appsList.setValue(updated);
+    }
+
+    public boolean isKillAllInProgress() {
+        return killAllInProgress;
+    }
+
+    public boolean onKillAllAppsClicked(OnResultListener onResultListener) {
+        if (killAllInProgress || !inFlightPackages.isEmpty()) {
+            return false;
+        }
         List<AppInfo> current = appsList.getValue();
         if (current == null || current.isEmpty()) {
             onResultListener.onKillSuccessfully(0);
-            return;
+            return false;
         }
+        killAllInProgress = true;
         // Snapshot package names on caller thread to avoid races with LiveData mutations.
         List<String> packages = new ArrayList<>(current.size());
         for (int i = 0, size = current.size(); i < size; i++) {
@@ -88,6 +115,7 @@ public class HomeViewModel extends ViewModel {
         App.killExecutorService.execute(() -> {
             Killer.KillOutcome outcome = Killer.executeBatch(packages, false, true);
             App.handler.post(() -> {
+                killAllInProgress = false;
                 if (outcome.success) {
                     clearList();
                     onResultListener.onKillSuccessfully(packages.size());
@@ -100,13 +128,19 @@ public class HomeViewModel extends ViewModel {
                 }
             });
         });
+        return true;
     }
 
-    public void onKillSingleAppClicked(String pkgName, OnResultListener onResultListener) {
+    public boolean onKillSingleAppClicked(String pkgName, OnResultListener onResultListener) {
+        if (killAllInProgress || !inFlightPackages.add(pkgName)) {
+            return false;
+        }
         App.killExecutorService.execute(() -> {
             Killer.KillOutcome outcome = Killer.killAppOutcome(pkgName);
             App.handler.post(() -> {
+                inFlightPackages.remove(pkgName);
                 if (outcome.success) {
+                    removePackage(pkgName);
                     onResultListener.onKillSuccessfully(1);
                     if (outcome.killSelf) {
                         App.handler.postDelayed(Killer::selfDestruct, 300L);
@@ -116,6 +150,7 @@ public class HomeViewModel extends ViewModel {
                 }
             });
         });
+        return true;
     }
 
     public interface OnResultListener {

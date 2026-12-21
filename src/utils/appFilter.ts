@@ -1,5 +1,5 @@
-import type { AppSettings, InstalledApp } from '../types';
-import { APP_PACKAGE_NAME } from '../data/appsCatalog';
+import type { AppSettings, InstalledApp } from '../types.ts';
+import { APP_PACKAGE_NAME } from '../data/appsCatalog.ts';
 
 export const CRITICAL_PACKAGES = new Set<string>([
   // AOSP Core

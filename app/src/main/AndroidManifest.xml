@@ -33,6 +33,7 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
             <meta-data
@@ -43,6 +44,7 @@
 
         <activity
             android:name=".shortcut.ShortcutActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|keyboard|keyboardHidden"
             android:excludeFromRecents="true"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
@@ -123,7 +125,7 @@
         <receiver
             android:name=".widget.SleepWidget1x1TransparentProvider"
             android:exported="false"
-            android:label="Sleep (transparent)">
+            android:label="Sleep (Transparent)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="dedeadend.killmyapps.action.WIDGET_ACTION" />
@@ -135,7 +137,7 @@
         <receiver
             android:name=".widget.ComboWidget1x1TransparentProvider"
             android:exported="false"
-            android:label="Kill &amp; Sleep (transparent)">
+            android:label="Kill &amp; Sleep (Transparent)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="dedeadend.killmyapps.action.WIDGET_ACTION" />

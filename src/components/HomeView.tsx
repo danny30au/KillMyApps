@@ -47,11 +47,23 @@ export function HomeView({
   const isAllDead = totalUnfilteredCount === 0;
   const isSearchEmpty = totalUnfilteredCount > 0 && apps.length === 0;
 
-  const batchPreview = buildBatchScript(
-    apps.map((a) => a.pkgName),
-    settings.killLevel,
-    false
-  );
+  const batchPreview = showScriptPreview
+    ? buildBatchScript(
+        apps.map((a) => a.pkgName),
+        settings.killLevel,
+        false
+      )
+    : null;
+
+  const previewText = batchPreview
+    ? batchPreview.script
+      ? batchPreview.killSelf
+        ? `${batchPreview.script}# Note: KillMyApps also terminates itself via Killer.selfDestruct().`
+        : batchPreview.script
+      : batchPreview.killSelf
+      ? '# KillMyApps will terminate itself via Killer.selfDestruct().'
+      : '# No target packages in the current list.'
+    : '';
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -105,7 +117,7 @@ export function HomeView({
             {KILL_LEVEL_LABELS[settings.killLevel]})
           </div>
           <pre className="rounded-xl bg-slate-900 text-slate-100 p-3 text-[11px] font-mono overflow-x-auto max-h-40 leading-relaxed">
-            {batchPreview.script || '# No target packages in the current list.'}
+            {previewText}
           </pre>
         </div>
       )}
@@ -118,7 +130,6 @@ export function HomeView({
               <img
                 src="/luffy.png"
                 alt="All apps stopped illustration"
-                referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
                 className="w-32 h-32 object-contain mb-4 select-none"
               />
@@ -152,7 +163,7 @@ export function HomeView({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-zinc-800/80">
+          <div>
             {apps.map((app, index) => (
               <AppRow
                 key={app.pkgName}

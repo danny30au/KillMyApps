@@ -33,6 +33,9 @@ public class SettingsFragment extends Fragment {
     private FragmentSettingsBinding binding;
     private SettingsViewModel settingsViewModel;
 
+    private boolean trackingDelaySeekBar;
+    private boolean trackingTimeSeekBar;
+
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater,
                              ViewGroup container, Bundle savedInstanceState) {
@@ -51,6 +54,19 @@ public class SettingsFragment extends Fragment {
                 getViewLifecycleOwner(),
                 (requestKey, result) -> settingsViewModel.reloadSettings()
         );
+    }
+
+    @Override
+    public void onStop() {
+        if (binding != null) {
+            binding.github.animate().cancel();
+            binding.github.setScaleX(1f);
+            binding.github.setScaleY(1f);
+            binding.telegram.animate().cancel();
+            binding.telegram.setScaleX(1f);
+            binding.telegram.setScaleY(1f);
+        }
+        super.onStop();
     }
 
     @Override
@@ -87,6 +103,8 @@ public class SettingsFragment extends Fragment {
                 checkRadioIfNeeded(binding.killerModeSettings, binding.shizukuMode.getId());
             else if (integer == 3)
                 checkRadioIfNeeded(binding.killerModeSettings, binding.shizukuPlusMode.getId());
+            else
+                binding.killerModeSettings.clearCheck();
         });
         settingsViewModel.getKillLevel().observe(getViewLifecycleOwner(), integer -> {
             if (integer == 0)
@@ -219,6 +237,7 @@ public class SettingsFragment extends Fragment {
         binding.screenOffAutoKill.setOnClickListener(v -> {
             boolean isChecked = binding.screenOffAutoKill.isChecked();
             if (isChecked && needsNotificationPermission()) {
+                settingsViewModel.setPendingNotificationToggle(1);
                 requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
                 return;
             }
@@ -228,16 +247,22 @@ public class SettingsFragment extends Fragment {
         binding.screenOffAutoKillDelaySeekbar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser)
+                if (fromUser) {
                     updateDelayLabel(progress);
+                    if (!trackingDelaySeekBar) {
+                        settingsViewModel.setScreenOffAutoKillDelay(progress);
+                    }
+                }
             }
 
             @Override
             public void onStartTrackingTouch(SeekBar seekBar) {
+                trackingDelaySeekBar = true;
             }
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
+                trackingDelaySeekBar = false;
                 settingsViewModel.setScreenOffAutoKillDelay(seekBar.getProgress());
             }
         });
@@ -245,6 +270,7 @@ public class SettingsFragment extends Fragment {
         binding.scheduledAutoKill.setOnClickListener(v -> {
             boolean isChecked = binding.scheduledAutoKill.isChecked();
             if (isChecked && needsNotificationPermission()) {
+                settingsViewModel.setPendingNotificationToggle(2);
                 requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
                 return;
             }
@@ -254,24 +280,42 @@ public class SettingsFragment extends Fragment {
         binding.scheduledAutoKillTimeSeekbar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser)
+                if (fromUser) {
                     updateScheduledTimeLabel(progress);
+                    if (!trackingTimeSeekBar) {
+                        settingsViewModel.setScheduledAutoKillTime(progress);
+                    }
+                }
             }
 
             @Override
             public void onStartTrackingTouch(SeekBar seekBar) {
+                trackingTimeSeekBar = true;
             }
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
+                trackingTimeSeekBar = false;
                 settingsViewModel.setScheduledAutoKillTime(seekBar.getProgress());
             }
         });
 
         binding.github.setOnClickListener(v -> openExternalLink(v, "https://github.com/dedeadend/KillMyApps/"));
         binding.telegram.setOnClickListener(v -> openExternalLink(v, "https://t.me/dedeadend_projects/"));
-        binding.backupButton.setOnClickListener(view -> createBackupLauncher.launch(BackupManager.createDefaultFileName()));
-        binding.restoreButton.setOnClickListener(view -> openBackupLauncher.launch(new String[]{BackupManager.MIME_TYPE}));
+        binding.backupButton.setOnClickListener(view -> {
+            try {
+                createBackupLauncher.launch(BackupManager.createDefaultFileName());
+            } catch (ActivityNotFoundException e) {
+                CapsuleToast.showInfo(getActivity(), "No file picker app found");
+            }
+        });
+        binding.restoreButton.setOnClickListener(view -> {
+            try {
+                openBackupLauncher.launch(new String[]{BackupManager.MIME_TYPE});
+            } catch (ActivityNotFoundException e) {
+                CapsuleToast.showInfo(getActivity(), "No file picker app found");
+            }
+        });
     }
 
     private boolean needsNotificationPermission() {
@@ -294,15 +338,19 @@ public class SettingsFragment extends Fragment {
 
     private final ActivityResultLauncher<String> requestNotificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
-                if (binding == null) return;
+                int pending = settingsViewModel.consumePendingNotificationToggle();
                 if (isGranted) {
-                    if (binding.screenOffAutoKill.isChecked())
+                    if (pending == 1)
                         settingsViewModel.setScreenOffAutoKill(true);
-                    if (binding.scheduledAutoKill.isChecked())
+                    else if (pending == 2)
                         settingsViewModel.setScheduledAutoKill(true);
                 } else {
-                    binding.screenOffAutoKill.setChecked(false);
-                    binding.scheduledAutoKill.setChecked(false);
+                    if (binding != null) {
+                        if (pending == 1)
+                            binding.screenOffAutoKill.setChecked(Boolean.TRUE.equals(settingsViewModel.getScreenOffAutoKill().getValue()));
+                        else if (pending == 2)
+                            binding.scheduledAutoKill.setChecked(Boolean.TRUE.equals(settingsViewModel.getScheduledAutoKill().getValue()));
+                    }
                     CapsuleToast.showInfo(getActivity(), "Notification permission is required to keep the auto killer service alive");
                 }
             });
@@ -320,7 +368,8 @@ public class SettingsFragment extends Fragment {
                                 BackupManager.writeBackup(appContext, uri);
                                 message = "Backup saved successfully";
                             } catch (Exception e) {
-                                message = "Backup failed: " + e.getMessage();
+                                String detail = e.getMessage();
+                                message = detail == null ? "Backup failed." : "Backup failed: " + detail;
                             }
                             String finalMessage = message;
                             App.handler.post(() -> {
@@ -336,7 +385,10 @@ public class SettingsFragment extends Fragment {
             registerForActivityResult(
                     new ActivityResultContracts.OpenDocument(),
                     uri -> {
-                        if (uri != null && isAdded()) {
+                        if (uri != null
+                                && isAdded()
+                                && !getParentFragmentManager().isStateSaved()
+                                && getParentFragmentManager().findFragmentByTag("backup_preview") == null) {
                             BackupPreviewDialogFragment.newInstance(uri)
                                     .show(getParentFragmentManager(), "backup_preview");
                         }

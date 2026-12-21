@@ -59,6 +59,7 @@ function RadioRow<T extends number>({
       <input
         type="radio"
         name={name}
+        value={value}
         checked={checked}
         onChange={() => onChange(value)}
         className="w-4 h-4 accent-[#EC407A] cursor-pointer shrink-0"
@@ -406,6 +407,9 @@ export function SettingsView({
             ref={fileInputRef}
             type="file"
             accept=".json,application/json"
+            tabIndex={-1}
+            aria-hidden="true"
+            aria-label="Import backup JSON file"
             className="sr-only"
             onChange={(e) => {
               const file = e.target.files?.[0];

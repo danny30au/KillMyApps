@@ -61,7 +61,9 @@ export function SelectionView({
               {searchQuery ? `No apps match "${searchQuery}"` : 'No apps available'}
             </p>
             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-              Adjust Source Mode or Hide Critical Apps in Settings to view more packages.
+              {searchQuery
+                ? 'Clear the search query to view all available packages.'
+                : 'Adjust Source Mode or Hide Critical Apps in Settings to view more packages.'}
             </p>
           </div>
         ) : (

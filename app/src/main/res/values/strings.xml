@@ -22,4 +22,6 @@
     <string name="cd_donate">Support developer</string>
     <string name="cd_github">GitHub repository</string>
     <string name="cd_telegram">Telegram channel</string>
+    <string name="donate_thank_you">Thank You</string>
+    <string name="no_browser_found">No browser app found to open link</string>
 </resources>

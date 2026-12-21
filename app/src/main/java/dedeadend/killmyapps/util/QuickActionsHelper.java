@@ -66,12 +66,18 @@ public class QuickActionsHelper {
     private static Result execute(int action, boolean allowInteractivePrompt) {
         if (action == ACTION_KILL) {
             List<String> packages = AppListHelper.getFilteredPackageNames(App.context, true);
-            if (packages.isEmpty())
+            int targetCount = 0;
+            for (String pkg : packages) {
+                if (App.PACKAGE_NAME.equals(pkg) || KillCommandHelper.isSafePackageName(pkg)) {
+                    targetCount++;
+                }
+            }
+            if (targetCount == 0)
                 return new Result(true, STATUS_ALL_DEAD);
             Killer.KillOutcome outcome = Killer.executeBatch(packages, false, allowInteractivePrompt);
             if (!outcome.success)
                 return new Result(false, STATUS_FAILED);
-            return new Result(true, getDeadMessage(packages.size()), outcome.killSelf);
+            return new Result(true, targetCount + " Dead", outcome.killSelf);
         }
         if (action == ACTION_COMBO) {
             List<String> packages = AppListHelper.getFilteredPackageNames(App.context, true);
@@ -86,11 +92,5 @@ public class QuickActionsHelper {
                     : new Result(false, STATUS_FAILED);
         }
         return new Result(false, STATUS_FAILED);
-    }
-
-    private static String getDeadMessage(int count) {
-        if (count == 0)
-            return STATUS_ALL_DEAD;
-        return count + " Dead";
     }
 }

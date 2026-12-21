@@ -7,6 +7,12 @@
         <include
             domain="database"
             path="database" />
+        <include
+            domain="database"
+            path="database-wal" />
+        <include
+            domain="database"
+            path="database-shm" />
     </cloud-backup>
     <device-transfer>
         <include
@@ -15,5 +21,11 @@
         <include
             domain="database"
             path="database" />
+        <include
+            domain="database"
+            path="database-wal" />
+        <include
+            domain="database"
+            path="database-shm" />
     </device-transfer>
 </data-extraction-rules>

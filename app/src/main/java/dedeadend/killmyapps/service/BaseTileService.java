@@ -16,13 +16,24 @@ public abstract class BaseTileService extends TileService {
 
     protected abstract String getWorkingLabel();
 
-    private final Runnable resetTile = () -> updateTile(getIdleLabel(), Tile.STATE_INACTIVE);
+    private boolean isRunning;
+    private boolean isDestroyed;
+
+    private final Runnable resetTile = () -> {
+        if (!isDestroyed && !isRunning) {
+            updateTile(getIdleLabel(), Tile.STATE_INACTIVE);
+        }
+    };
 
     @Override
     public void onStartListening() {
         super.onStartListening();
         App.handler.removeCallbacks(resetTile);
-        updateTile(getIdleLabel(), Tile.STATE_INACTIVE);
+        if (isRunning) {
+            updateTile(getWorkingLabel(), Tile.STATE_ACTIVE);
+        } else {
+            updateTile(getIdleLabel(), Tile.STATE_INACTIVE);
+        }
     }
 
     @Override
@@ -33,6 +44,7 @@ public abstract class BaseTileService extends TileService {
 
     @Override
     public void onDestroy() {
+        isDestroyed = true;
         App.handler.removeCallbacks(resetTile);
         super.onDestroy();
     }
@@ -41,12 +53,17 @@ public abstract class BaseTileService extends TileService {
     public void onClick() {
         super.onClick();
         Tile tile = getQsTile();
-        if (tile == null || tile.getState() != Tile.STATE_INACTIVE)
+        if (isRunning || tile == null || tile.getState() != Tile.STATE_INACTIVE)
             return;
+        isRunning = true;
         App.handler.removeCallbacks(resetTile);
         updateTile(getWorkingLabel(), Tile.STATE_ACTIVE);
 
         QuickActionsHelper.runAsync(getAction(), result -> {
+            isRunning = false;
+            if (isDestroyed) {
+                return;
+            }
             updateTile(result.status, Tile.STATE_ACTIVE);
             App.handler.removeCallbacks(resetTile);
             App.handler.postDelayed(resetTile, RESET_DELAY_MS);
@@ -54,6 +71,9 @@ public abstract class BaseTileService extends TileService {
     }
 
     private void updateTile(String label, int state) {
+        if (isDestroyed) {
+            return;
+        }
         Tile tile = getQsTile();
         if (tile == null)
             return;

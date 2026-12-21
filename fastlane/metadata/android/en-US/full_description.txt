@@ -1,7 +1,7 @@
 KillMyApps is a lightweight utility designed to terminate background processes, helping extend battery life, improve gaming performance, and free up system resources. It also helps reduce intrusive notifications, unwanted background activity, tracking and telemetry.
 
 Important:
-* All of the kill features requires Root or Shizuku access. Without any of these, Android's standard Force-Stop action must be used manually for individual applications.
+* All of the kill features require Root or Shizuku access. Without any of these, Android's standard Force-Stop action must be used manually for individual applications.
 
 Features:
 * ⚡ One-Tap Kill: Terminate running apps with a single tap.

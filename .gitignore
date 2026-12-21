@@ -36,3 +36,10 @@ Thumbs.db
 
 # --- Android Profiling ---
 *.hprof
+
+# --- Web / Node / Vite ---
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+*.local

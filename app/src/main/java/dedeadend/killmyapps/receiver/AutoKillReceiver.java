@@ -31,6 +31,9 @@ public class AutoKillReceiver extends BroadcastReceiver {
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+            if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+                AutoKillHelper.clearScreenOffStartTime();
+            }
             if (App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false))
                 scheduleDailyAlarm(context);
             else
@@ -53,8 +56,27 @@ public class AutoKillReceiver extends BroadcastReceiver {
         }
 
         scheduleDailyAlarm(context);
-        PendingResult pendingResult = goAsync();
-        AutoKillHelper.executeScheduledKill(pendingResult::finish);
+        PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wakeLock = null;
+        if (powerManager != null) {
+            wakeLock = powerManager.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "KillMyApps:ScheduledKillWakeLock"
+            );
+            wakeLock.acquire(KILL_WAKE_LOCK_TIMEOUT_MS);
+        }
+        final PowerManager.WakeLock activeWakeLock = wakeLock;
+        final PendingResult pendingResult = goAsync();
+        try {
+            AutoKillHelper.executeScheduledKillFromAlarm(() -> {
+                releaseWakeLock(activeWakeLock);
+                pendingResult.finish();
+            });
+        } catch (RuntimeException e) {
+            LogHelper.create(LogHelper.TAG_AUTO_KILL, e.getMessage());
+            releaseWakeLock(activeWakeLock);
+            pendingResult.finish();
+        }
     }
 
     private void handleScreenOffAlarm(Context context) {
@@ -84,7 +106,7 @@ public class AutoKillReceiver extends BroadcastReceiver {
             AutoKillHelper.executeScreenOffKill(() -> {
                 releaseWakeLock(activeWakeLock);
                 pendingResult.finish();
-            });
+            }, false);
         } catch (RuntimeException e) {
             LogHelper.create(LogHelper.TAG_AUTO_KILL, e.getMessage());
             releaseWakeLock(activeWakeLock);
@@ -109,18 +131,22 @@ public class AutoKillReceiver extends BroadcastReceiver {
         alarmManager.setAndAllowWhileIdle(
                 AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 triggerAtElapsedRealtime,
-                getScreenOffPendingIntent(context)
+                getScreenOffPendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
         );
     }
 
     public static void cancelScreenOffAlarm(Context context) {
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarmManager != null)
-            alarmManager.cancel(getScreenOffPendingIntent(context));
+        PendingIntent pi = getScreenOffPendingIntent(context, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (pi != null) {
+            if (alarmManager != null)
+                alarmManager.cancel(pi);
+            pi.cancel();
+        }
     }
 
     public static void scheduleDailyAlarm(Context context) {
-        if (!App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false)) {
+        if (App.settings == null || !App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false)) {
             cancelDailyAlarm(context);
             return;
         }
@@ -141,35 +167,39 @@ public class AutoKillReceiver extends BroadcastReceiver {
         alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 scheduledTime.getTimeInMillis(),
-                getAlarmPendingIntent(context)
+                getAlarmPendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
         );
     }
 
     public static void cancelDailyAlarm(Context context) {
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarmManager != null)
-            alarmManager.cancel(getAlarmPendingIntent(context));
+        PendingIntent pi = getAlarmPendingIntent(context, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (pi != null) {
+            if (alarmManager != null)
+                alarmManager.cancel(pi);
+            pi.cancel();
+        }
     }
 
-    private static PendingIntent getAlarmPendingIntent(Context context) {
+    private static PendingIntent getAlarmPendingIntent(Context context, int flags) {
         Intent intent = new Intent(context, AutoKillReceiver.class);
         intent.setAction(ACTION_SCHEDULED_KILL);
         return PendingIntent.getBroadcast(
                 context,
                 ALARM_REQUEST_CODE,
                 intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                flags
         );
     }
 
-    private static PendingIntent getScreenOffPendingIntent(Context context) {
+    private static PendingIntent getScreenOffPendingIntent(Context context, int flags) {
         Intent intent = new Intent(context, AutoKillReceiver.class);
         intent.setAction(ACTION_SCREEN_OFF_KILL);
         return PendingIntent.getBroadcast(
                 context,
                 SCREEN_OFF_ALARM_REQUEST_CODE,
                 intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                flags
         );
     }
 }

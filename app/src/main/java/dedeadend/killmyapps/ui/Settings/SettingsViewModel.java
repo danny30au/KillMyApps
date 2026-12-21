@@ -37,9 +37,21 @@ public class SettingsViewModel extends ViewModel {
     private final MutableLiveData<Integer> screenOffAutoKillDelay = new MutableLiveData<>();
     private final MutableLiveData<Boolean> scheduledAutoKill = new MutableLiveData<>();
     private final MutableLiveData<Integer> scheduledAutoKillTime = new MutableLiveData<>();
+    /** 0 = none, 1 = screen-off auto-kill, 2 = scheduled auto-kill */
+    private int pendingNotificationToggle;
 
     public SettingsViewModel() {
         loadSettings();
+    }
+
+    public void setPendingNotificationToggle(int toggle) {
+        pendingNotificationToggle = toggle;
+    }
+
+    public int consumePendingNotificationToggle() {
+        int pending = pendingNotificationToggle;
+        pendingNotificationToggle = 0;
+        return pending;
     }
 
     private void loadSettings() {
@@ -179,8 +191,8 @@ public class SettingsViewModel extends ViewModel {
     public void setScheduledAutoKill(boolean isScheduled) {
         if (Objects.equals(scheduledAutoKill.getValue(), isScheduled)) return;
         App.settings.edit().putBoolean(App.SCHEDULED_AUTO_KILL, isScheduled).apply();
-        AutoKillHelper.onScheduledSettingsChanged(isScheduled);
         scheduledAutoKill.setValue(isScheduled);
+        AutoKillHelper.onScheduledSettingsChanged(isScheduled);
     }
 
     public void setScheduledAutoKillTime(int time) {
@@ -191,9 +203,9 @@ public class SettingsViewModel extends ViewModel {
                 .putInt(App.SCHEDULED_AUTO_KILL_HOUR, hour)
                 .putInt(App.SCHEDULED_AUTO_KILL_MINUTE, minute)
                 .apply();
+        scheduledAutoKillTime.setValue(time);
         if (App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false))
             AutoKillHelper.onScheduledSettingsChanged(true);
-        scheduledAutoKillTime.setValue(time);
     }
 
     public LiveData<Integer> getThemeMode() {

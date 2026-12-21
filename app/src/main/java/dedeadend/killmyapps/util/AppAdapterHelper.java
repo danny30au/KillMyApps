@@ -83,7 +83,7 @@ public final class AppAdapterHelper {
         if (context == null || pkgName == null) return;
         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
         intent.setFlags(FLAG_ACTIVITY_NEW_TASK);
-        intent.setData(Uri.parse("package:" + pkgName.trim()));
+        intent.setData(Uri.fromParts("package", pkgName.trim(), null));
         try {
             context.startActivity(intent);
         } catch (ActivityNotFoundException ignored) {

@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.widget.Toast;
 
+import java.lang.ref.WeakReference;
+
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.util.QuickActionsHelper;
 
@@ -17,6 +19,11 @@ public class ShortcutActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setVisible(false);
+
+        if (savedInstanceState != null) {
+            finish();
+            return;
+        }
 
         String intentAction = getIntent() != null ? getIntent().getAction() : null;
         int action;
@@ -32,9 +39,15 @@ public class ShortcutActivity extends Activity {
             return;
         }
 
+        WeakReference<ShortcutActivity> activityRef = new WeakReference<>(this);
         QuickActionsHelper.runAsync(action, result -> {
-            Toast.makeText(App.context, result.status, Toast.LENGTH_SHORT).show();
-            finish();
+            if (App.context != null) {
+                Toast.makeText(App.context, result.status, Toast.LENGTH_SHORT).show();
+            }
+            ShortcutActivity activity = activityRef.get();
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                activity.finish();
+            }
         });
     }
 }

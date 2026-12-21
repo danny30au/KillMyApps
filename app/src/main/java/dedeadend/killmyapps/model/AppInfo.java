@@ -19,23 +19,24 @@ public class AppInfo implements Comparable<AppInfo> {
     private final Drawable icon;
 
     public AppInfo(String name, String pkgName, Drawable icon) {
-        this.name = name != null ? name : pkgName;
-        this.pkgName = pkgName;
+        this.pkgName = pkgName != null ? pkgName : "";
+        this.name = name != null ? name : this.pkgName;
         this.sortKey = this.name.toLowerCase(Locale.ROOT);
         this.icon = icon;
     }
 
     AppInfo(PackageManager pm, ApplicationInfo applicationInfo) {
         CharSequence label = applicationInfo.loadLabel(pm);
-        this.name = label != null ? label.toString() : applicationInfo.packageName;
-        this.pkgName = applicationInfo.packageName;
+        this.pkgName = applicationInfo.packageName != null ? applicationInfo.packageName : "";
+        this.name = label != null ? label.toString() : this.pkgName;
         this.sortKey = this.name.toLowerCase(Locale.ROOT);
         this.icon = applicationInfo.loadIcon(pm);
     }
 
     AppInfo(PackageManager pm, ResolveInfo resolveInfo) {
         CharSequence label = resolveInfo.loadLabel(pm);
-        this.pkgName = resolveInfo.activityInfo.packageName;
+        this.pkgName = (resolveInfo.activityInfo != null && resolveInfo.activityInfo.packageName != null)
+                ? resolveInfo.activityInfo.packageName : "";
         this.name = label != null ? label.toString() : this.pkgName;
         this.sortKey = this.name.toLowerCase(Locale.ROOT);
         this.icon = resolveInfo.loadIcon(pm);

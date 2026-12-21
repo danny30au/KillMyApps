@@ -1,5 +1,7 @@
 package dedeadend.killmyapps.service;
 
+import android.util.Log;
+
 import java.util.List;
 
 import dedeadend.killmyapps.IKillAppService;
@@ -36,17 +38,20 @@ public class ShizukuUserService extends IKillAppService.Stub {
     }
 
     private static int runScript(String script) {
-        Process process = null;
         try {
-            process = new ProcessBuilder("sh").redirectErrorStream(true).start();
+            Process process = new ProcessBuilder("sh").redirectErrorStream(true).start();
             return KillCommandHelper.executeProcess(process, script, true);
-        } catch (Exception e) {
-            LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
-            return -1;
-        } finally {
-            if (process != null && process.isAlive()) {
-                process.destroyForcibly();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            if (e.getMessage() != null) {
+                Log.w(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
             }
+            return -1;
+        } catch (Exception e) {
+            if (e.getMessage() != null) {
+                Log.w(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
+            }
+            return -1;
         }
     }
 }

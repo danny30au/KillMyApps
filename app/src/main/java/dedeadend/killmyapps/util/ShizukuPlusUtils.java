@@ -33,25 +33,41 @@ public class ShizukuPlusUtils {
                 .version(3);
     }
 
-    private static final ServiceConnection userServiceConnection = new ServiceConnection() {
+    private static ServiceConnection activeConnection;
 
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder binder) {
-            killAppService = IKillAppService.Stub.asInterface(binder);
-            CountDownLatch latch = bindLatch;
-            if (latch != null)
-                latch.countDown();
-        }
+    private static ServiceConnection createServiceConnection() {
+        return new ServiceConnection() {
+            @Override
+            public void onServiceConnected(ComponentName name, IBinder binder) {
+                synchronized (BIND_LOCK) {
+                    if (activeConnection != this) {
+                        return;
+                    }
+                    killAppService = IKillAppService.Stub.asInterface(binder);
+                    CountDownLatch latch = bindLatch;
+                    bindLatch = null;
+                    if (latch != null) {
+                        latch.countDown();
+                    }
+                }
+            }
 
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            killAppService = null;
-            CountDownLatch latch = bindLatch;
-            bindLatch = null;
-            if (latch != null)
-                latch.countDown();
-        }
-    };
+            @Override
+            public void onServiceDisconnected(ComponentName name) {
+                synchronized (BIND_LOCK) {
+                    if (activeConnection != this) {
+                        return;
+                    }
+                    killAppService = null;
+                    CountDownLatch latch = bindLatch;
+                    bindLatch = null;
+                    if (latch != null) {
+                        latch.countDown();
+                    }
+                }
+            }
+        };
+    }
 
     public static boolean checkShizuku() {
         return checkShizuku(true);
@@ -91,20 +107,55 @@ public class ShizukuPlusUtils {
 
                 latch = new CountDownLatch(1);
                 bindLatch = latch;
+                ServiceConnection connection = createServiceConnection();
+                activeConnection = connection;
                 try {
-                    Shizuku.bindUserService(createUserServiceArgs(), userServiceConnection);
+                    Shizuku.bindUserService(createUserServiceArgs(), connection);
                 } catch (Exception e) {
                     LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
-                    if (bindLatch == latch) bindLatch = null;
+                    if (activeConnection == connection) {
+                        activeConnection = null;
+                    }
+                    if (bindLatch == latch) {
+                        bindLatch = null;
+                    }
                     return isServiceAlive();
                 }
             }
         }
         try {
-            return latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS) && isServiceAlive();
-        } catch (Exception e) {
+            boolean connected = latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!connected) {
+                clearPendingBind(latch);
+                return false;
+            }
+            return isServiceAlive();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            clearPendingBind(latch);
             LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
             return false;
+        } catch (Exception e) {
+            clearPendingBind(latch);
+            LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.getMessage());
+            return false;
+        }
+    }
+
+    private static void clearPendingBind(CountDownLatch latch) {
+        ServiceConnection staleConnection = null;
+        synchronized (BIND_LOCK) {
+            if (bindLatch == latch) {
+                bindLatch = null;
+                staleConnection = activeConnection;
+                activeConnection = null;
+            }
+        }
+        if (staleConnection != null) {
+            try {
+                Shizuku.unbindUserService(createUserServiceArgs(), staleConnection, false);
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -113,6 +164,7 @@ public class ShizukuPlusUtils {
             if (killAppService == service) {
                 killAppService = null;
                 bindLatch = null;
+                activeConnection = null;
             }
         }
     }

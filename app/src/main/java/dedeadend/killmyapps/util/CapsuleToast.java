@@ -40,15 +40,25 @@ public class CapsuleToast {
         capsuleView = LayoutInflater.from(activity).inflate(R.layout.capsule_toast, rootView, false);
         View toolbar = activity.findViewById(R.id.toolbar);
         if (toolbar != null) {
-            int statusBarBottom = toolbar.getBottom();
+            int toolbarBottom = toolbar.getBottom();
             int marginInPx = (int) TypedValue.applyDimension(
                     TypedValue.COMPLEX_UNIT_DIP,
                     16,
                     activity.getResources().getDisplayMetrics()
             );
             ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) capsuleView.getLayoutParams();
-            params.topMargin = statusBarBottom + marginInPx;
-            capsuleView.setLayoutParams(params);
+            if (toolbarBottom > 0) {
+                params.topMargin = toolbarBottom + marginInPx;
+                capsuleView.setLayoutParams(params);
+            } else {
+                toolbar.post(() -> {
+                    if (!dismissed && capsuleView != null) {
+                        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) capsuleView.getLayoutParams();
+                        lp.topMargin = toolbar.getBottom() + marginInPx;
+                        capsuleView.setLayoutParams(lp);
+                    }
+                });
+            }
         }
         progressBar = capsuleView.findViewById(R.id.capsule_progress);
         iconView = capsuleView.findViewById(R.id.capsule_icon);
@@ -61,6 +71,7 @@ public class CapsuleToast {
 
             @Override
             public void onViewDetachedFromWindow(View v) {
+                dismissed = true;
                 cancelPending();
                 capsuleView.animate().cancel();
                 clearIfActive();

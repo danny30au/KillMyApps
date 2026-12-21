@@ -56,10 +56,18 @@
   animation: kma-pulse-subtle 2s ease-in-out infinite;
 }
 
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-kma-logo,
   .animate-kma-row,
-  .animate-kma-info-pulse {
+  .animate-kma-info-pulse,
+  .animate-spin {
     animation: none;
   }
 }

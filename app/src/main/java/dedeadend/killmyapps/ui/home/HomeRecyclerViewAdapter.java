@@ -71,7 +71,7 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
     private void applyFilterInternal(String normalizedFilter) {
         List<AppInfo> filtered;
         if (normalizedFilter.isEmpty()) {
-            filtered = fullList;
+            filtered = new ArrayList<>(fullList);
         } else {
             filtered = new ArrayList<>();
             for (int i = 0, size = fullList.size(); i < size; i++) {
@@ -117,7 +117,8 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
             public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
                 AppInfo oldItem = displayList.get(oldItemPosition);
                 AppInfo newItem = filtered.get(newItemPosition);
-                return oldItem.getName().equals(newItem.getName());
+                return oldItem.getName().equals(newItem.getName())
+                        && oldItem.getIcon() == newItem.getIcon();
             }
         });
 
@@ -203,6 +204,7 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
     @Override
     public void onViewRecycled(@NonNull ViewHolder holder) {
         AppAdapterHelper.resetItemView(holder.itemView);
+        AppAdapterHelper.resetItemView(holder.pause);
         super.onViewRecycled(holder);
     }
 

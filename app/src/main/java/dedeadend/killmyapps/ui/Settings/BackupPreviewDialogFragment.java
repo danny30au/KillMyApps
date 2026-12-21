@@ -13,6 +13,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
+import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.databinding.DialogBackupPreviewBinding;
@@ -23,11 +26,90 @@ public class BackupPreviewDialogFragment extends DialogFragment {
     public static final String RESULT_KEY = "killmyapps_backup_restored";
     private static final String ARG_BACKUP_URI = "backup_uri";
 
-    private BackupManager.BackupData backupData;
-    private boolean loadingStarted;
-    private boolean restoring;
-    private int viewGeneration;
+    public static class PreviewViewModel extends ViewModel {
+        static final int STATE_IDLE = 0;
+        static final int STATE_LOADING = 1;
+        static final int STATE_READY = 2;
+        static final int STATE_RESTORING = 3;
+        static final int STATE_RESTORED = 4;
+        static final int STATE_ERROR = 5;
+
+        final MutableLiveData<Integer> state = new MutableLiveData<>(STATE_IDLE);
+        BackupManager.BackupData backupData;
+        String errorMessage;
+
+        void load(Context appContext, String uriString) {
+            Integer cur = state.getValue();
+            if (cur != null && cur != STATE_IDLE) {
+                return;
+            }
+            if (uriString == null) {
+                errorMessage = "No backup file was selected.";
+                state.setValue(STATE_ERROR);
+                return;
+            }
+            state.setValue(STATE_LOADING);
+            Uri backupUri = Uri.parse(uriString);
+            App.executorService.execute(() -> {
+                BackupManager.BackupData loadedBackup = null;
+                String error = null;
+                try {
+                    loadedBackup = BackupManager.readBackup(appContext, backupUri);
+                    if (loadedBackup == null)
+                        error = "Could not read this backup file.";
+                } catch (Exception e) {
+                    error = e.getMessage() == null
+                            ? "Could not read this backup file."
+                            : e.getMessage();
+                }
+                BackupManager.BackupData finalBackup = loadedBackup;
+                String finalError = error;
+                App.handler.post(() -> {
+                    if (finalError != null) {
+                        errorMessage = finalError;
+                        state.setValue(STATE_ERROR);
+                        return;
+                    }
+                    backupData = finalBackup;
+                    errorMessage = null;
+                    state.setValue(STATE_READY);
+                });
+            });
+        }
+
+        void restore(Context appContext) {
+            Integer cur = state.getValue();
+            if (backupData == null || cur == null || cur != STATE_READY) {
+                return;
+            }
+            state.setValue(STATE_RESTORING);
+            BackupManager.BackupData selectedBackup = backupData;
+            App.executorService.execute(() -> {
+                String error = null;
+                try {
+                    BackupManager.restoreBackup(appContext, selectedBackup);
+                } catch (Exception e) {
+                    error = e.getMessage() == null
+                            ? "Could not restore this backup."
+                            : e.getMessage();
+                }
+                String finalError = error;
+                App.handler.post(() -> {
+                    if (finalError != null) {
+                        errorMessage = finalError;
+                        state.setValue(STATE_ERROR);
+                    } else {
+                        state.setValue(STATE_RESTORED);
+                    }
+                });
+            });
+        }
+    }
+
+    private PreviewViewModel viewModel;
     private DialogBackupPreviewBinding binding;
+    private boolean handledCompletion;
+    private boolean observerAttached;
 
     public static BackupPreviewDialogFragment newInstance(@NonNull Uri backupUri) {
         BackupPreviewDialogFragment fragment = new BackupPreviewDialogFragment();
@@ -40,11 +122,12 @@ public class BackupPreviewDialogFragment extends DialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        viewModel = new ViewModelProvider(this).get(PreviewViewModel.class);
         binding = DialogBackupPreviewBinding.inflate(getLayoutInflater());
         return new AlertDialog.Builder(requireContext())
                 .setTitle("Restore backup")
                 .setView(binding.getRoot())
-                .setNegativeButton("Cancel", (dialog, which) -> dismiss())
+                .setNegativeButton("Cancel", null)
                 .setPositiveButton("Restore", null)
                 .create();
     }
@@ -55,66 +138,74 @@ public class BackupPreviewDialogFragment extends DialogFragment {
         AlertDialog dialog = (AlertDialog) getDialog();
         if (dialog != null) {
             Button restoreButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            restoreButton.setEnabled(backupData != null && !restoring);
-            restoreButton.setOnClickListener(v -> restoreSelectedBackup());
+            restoreButton.setOnClickListener(v ->
+                    viewModel.restore(requireContext().getApplicationContext()));
         }
-        if (!loadingStarted)
-            loadSelectedBackup();
+        if (!observerAttached) {
+            observerAttached = true;
+            viewModel.state.observe(this, this::renderState);
+        }
+        Bundle args = getArguments();
+        String uriString = args != null ? args.getString(ARG_BACKUP_URI) : null;
+        viewModel.load(requireContext().getApplicationContext(), uriString);
     }
 
     @Override
     public void onDestroyView() {
-        viewGeneration++;
-        loadingStarted = false;
         binding = null;
         super.onDestroyView();
     }
 
-    private void loadSelectedBackup() {
-        if (binding == null || loadingStarted)
+    private void renderState(Integer state) {
+        if (state == null || binding == null || getDialog() == null)
             return;
-        loadingStarted = true;
-        showLoading("Reading and checking backup...");
-        Bundle args = getArguments();
-        String uriString = args != null ? args.getString(ARG_BACKUP_URI) : null;
-        if (uriString == null) {
-            showError("No backup file was selected.");
-            return;
-        }
-        Uri backupUri = Uri.parse(uriString);
-        Context appContext = requireContext().getApplicationContext();
-        int requestGeneration = viewGeneration;
-        App.executorService.execute(() -> {
-            BackupManager.BackupData loadedBackup = null;
-            String error = null;
-            try {
-                loadedBackup = BackupManager.readBackup(appContext, backupUri);
-                if (loadedBackup == null)
-                    error = "Could not read this backup file.";
-            } catch (Exception e) {
-                error = e.getMessage() == null
-                        ? "Could not read this backup file."
-                        : e.getMessage();
-            }
-            BackupManager.BackupData finalBackup = loadedBackup;
-            String finalError = error;
-            App.handler.post(() -> {
-                if (!isAdded()
-                        || binding == null
-                        || getDialog() == null
-                        || requestGeneration != viewGeneration)
-                    return;
-                if (finalError != null) {
-                    showError(finalError);
-                    return;
+        AlertDialog dialog = (AlertDialog) getDialog();
+        Button restoreButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button cancelButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+
+        switch (state) {
+            case PreviewViewModel.STATE_LOADING:
+                setCancelable(true);
+                showLoading("Reading and checking backup...");
+                restoreButton.setEnabled(false);
+                cancelButton.setEnabled(true);
+                break;
+            case PreviewViewModel.STATE_READY:
+                setCancelable(true);
+                showBackupDetails(viewModel.backupData);
+                restoreButton.setEnabled(viewModel.backupData != null);
+                cancelButton.setEnabled(true);
+                break;
+            case PreviewViewModel.STATE_RESTORING:
+                setCancelable(false);
+                showLoading("Restoring Selection and Settings...");
+                restoreButton.setEnabled(false);
+                cancelButton.setEnabled(false);
+                break;
+            case PreviewViewModel.STATE_RESTORED:
+                if (!handledCompletion && isAdded()) {
+                    handledCompletion = true;
+                    setCancelable(true);
+                    getParentFragmentManager().setFragmentResult(RESULT_KEY, new Bundle());
+                    Toast.makeText(
+                            requireContext().getApplicationContext(),
+                            "Backup restored successfully",
+                            Toast.LENGTH_LONG
+                    ).show();
+                    dismissAllowingStateLoss();
                 }
-                backupData = finalBackup;
-                showBackupDetails(finalBackup);
-                AlertDialog dialog = (AlertDialog) getDialog();
-                if (dialog != null)
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-            });
-        });
+                break;
+            case PreviewViewModel.STATE_ERROR:
+                setCancelable(true);
+                showError(viewModel.errorMessage == null
+                        ? "Could not read this backup file."
+                        : viewModel.errorMessage);
+                restoreButton.setEnabled(false);
+                cancelButton.setEnabled(true);
+                break;
+            default:
+                break;
+        }
     }
 
     private void showBackupDetails(BackupManager.BackupData backup) {
@@ -157,55 +248,5 @@ public class BackupPreviewDialogFragment extends DialogFragment {
         AlertDialog dialog = (AlertDialog) getDialog();
         if (dialog != null)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-    }
-
-    private void restoreSelectedBackup() {
-        if (backupData == null || restoring || binding == null)
-            return;
-
-        restoring = true;
-        setCancelable(false);
-        AlertDialog dialog = (AlertDialog) getDialog();
-        if (dialog != null) {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
-        }
-
-        showLoading("Restoring Selection and Settings...");
-        Context appContext = requireContext().getApplicationContext();
-        BackupManager.BackupData selectedBackup = backupData;
-
-        App.executorService.execute(() -> {
-            String error = null;
-            try {
-                BackupManager.restoreBackup(appContext, selectedBackup);
-            } catch (Exception e) {
-                error = e.getMessage() == null
-                        ? "Could not restore this backup."
-                        : e.getMessage();
-            }
-            String finalError = error;
-            App.handler.post(() -> {
-                if (!isAdded() || binding == null || getDialog() == null)
-                    return;
-                if (finalError != null) {
-                    restoring = false;
-                    setCancelable(true);
-                    showError(finalError);
-                    AlertDialog currentDialog = (AlertDialog) getDialog();
-                    if (currentDialog != null) {
-                        currentDialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                                .setEnabled(backupData != null);
-                        currentDialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-                                .setEnabled(true);
-                    }
-                    return;
-                }
-                Bundle result = new Bundle();
-                getParentFragmentManager().setFragmentResult(RESULT_KEY, result);
-                Toast.makeText(appContext, "Backup restored successfully", Toast.LENGTH_LONG).show();
-                dismiss();
-            });
-        });
     }
 }

@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import dedeadend.killmyapps.App;
 
@@ -16,6 +17,7 @@ public final class KillCommandHelper {
 
     public static final String CMD_SLEEP = "cmd input keyevent 223 2>/dev/null || input keyevent 223";
     private static final int DRAIN_BUFFER_SIZE = 2048;
+    private static final long EXECUTE_TIMEOUT_SECONDS = 120L;
     private static final long FNV1A_64_OFFSET = 0xcbf29ce484222325L;
     private static final long FNV1A_64_PRIME = 0x100000001b3L;
 
@@ -98,7 +100,7 @@ public final class KillCommandHelper {
             return new BatchScript(script, false, 0);
         }
 
-        int estimatedPerPkg = (level == 2) ? 132 : (level == 0 ? 84 : 52);
+        int estimatedPerPkg = (level == 2) ? 200 : (level == 0 ? 84 : 52);
         StringBuilder sb = new StringBuilder(packages.size() * estimatedPerPkg + 48);
         sb.append("status=0\n");
         boolean killSelf = false;
@@ -129,7 +131,10 @@ public final class KillCommandHelper {
         if (packages == null || runner == null) return -1;
         BatchScript batch = buildBatchScript(packages, level, includeSleep);
         if ((batch.targetCount == 0 && !includeSleep) || batch.script.isEmpty()) {
-            return batch.killSelf ? 1 : 0;
+            if (batch.killSelf) {
+                return 1;
+            }
+            return packages.isEmpty() ? 0 : -1;
         }
         int exitCode = runner.run(batch.script);
         if (exitCode != 0) return -1;
@@ -162,11 +167,24 @@ public final class KillCommandHelper {
     }
 
     /**
-     * Writes the entire script in a single UTF-8 buffer, drains output streams to prevent
-     * pipe buffer deadlocks or SIGPIPE, and waits for completion.
+     * Drains stdout/stderr concurrently while writing the script to stdin to prevent
+     * AB-BA pipe deadlocks, enforces an execution timeout, and closes all streams.
      */
     public static int executeProcess(Process process, String script, boolean errorStreamRedirected)
             throws IOException, InterruptedException {
+        final InputStream stdout = process.getInputStream();
+        final InputStream stderr = errorStreamRedirected ? null : process.getErrorStream();
+        Thread outDrainer = new Thread(() -> drainQuietly(stdout), "kma-out-drain");
+        outDrainer.setDaemon(true);
+        outDrainer.start();
+
+        Thread errDrainer = null;
+        if (stderr != null) {
+            errDrainer = new Thread(() -> drainQuietly(stderr), "kma-err-drain");
+            errDrainer.setDaemon(true);
+            errDrainer.start();
+        }
+
         try {
             try (OutputStream os = process.getOutputStream()) {
                 if (!errorStreamRedirected) {
@@ -176,21 +194,34 @@ public final class KillCommandHelper {
                 os.flush();
             }
 
-            if (errorStreamRedirected) {
-                drainQuietly(process.getInputStream());
-            } else {
-                Thread errDrainer = new Thread(() -> drainQuietly(process.getErrorStream()), "kma-err-drain");
-                errDrainer.setDaemon(true);
-                errDrainer.start();
-                drainQuietly(process.getInputStream());
+            boolean finished = process.waitFor(EXECUTE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                return -1;
+            }
+            outDrainer.join(2000L);
+            if (errDrainer != null) {
                 errDrainer.join(2000L);
             }
-
-            return process.waitFor();
+            return process.exitValue();
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly();
             }
+            closeQuietly(stdout);
+            closeQuietly(stderr);
+            outDrainer.interrupt();
+            if (errDrainer != null) {
+                errDrainer.interrupt();
+            }
+        }
+    }
+
+    private static void closeQuietly(InputStream is) {
+        if (is == null) return;
+        try {
+            is.close();
+        } catch (IOException ignored) {
         }
     }
 
@@ -204,10 +235,7 @@ public final class KillCommandHelper {
             }
         } catch (IOException ignored) {
         } finally {
-            try {
-                is.close();
-            } catch (IOException ignored) {
-            }
+            closeQuietly(is);
         }
     }
 }

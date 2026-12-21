@@ -84,7 +84,10 @@ public class AutoKillService extends Service {
 
         boolean screenOffEnabled = App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false);
         boolean scheduledEnabled = App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false);
-        if (!screenOffEnabled && !scheduledEnabled) {
+        boolean hasNotificationPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if ((!screenOffEnabled && !scheduledEnabled) || !hasNotificationPermission) {
             cancelScreenOffCountdown();
             stopSelf();
             return START_NOT_STICKY;
@@ -110,11 +113,11 @@ public class AutoKillService extends Service {
         if (!App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false))
             return;
 
-        long startedAt = System.currentTimeMillis();
+        long startedAtElapsed = SystemClock.elapsedRealtime();
         App.settings.edit()
-                .putLong(App.SCREEN_OFF_AUTO_KILL_START_TIME, startedAt)
+                .putLong(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED, startedAtElapsed)
                 .apply();
-        scheduleScreenOffKill(startedAt);
+        scheduleScreenOffKill(startedAtElapsed);
     }
 
     private void restoreScreenOffCountdownIfNeeded() {
@@ -130,26 +133,27 @@ public class AutoKillService extends Service {
             return;
         }
 
-        long startedAt = App.settings.getLong(App.SCREEN_OFF_AUTO_KILL_START_TIME, -1L);
-        if (startedAt <= 0L) {
-            startedAt = System.currentTimeMillis();
-            App.settings.edit()
-                    .putLong(App.SCREEN_OFF_AUTO_KILL_START_TIME, startedAt)
-                    .apply();
+        long startedAtElapsed = App.settings.getLong(App.SCREEN_OFF_AUTO_KILL_START_ELAPSED, -1L);
+        long nowElapsed = SystemClock.elapsedRealtime();
+        if (startedAtElapsed <= 0L || startedAtElapsed > nowElapsed) {
+            // No valid active countdown from ACTION_SCREEN_OFF (e.g., already killed or rebooted).
+            AutoKillHelper.clearScreenOffStartTime();
+            return;
         }
 
-        scheduleScreenOffKill(startedAt);
+        scheduleScreenOffKill(startedAtElapsed);
     }
 
-    private void scheduleScreenOffKill(long startedAt) {
+    private void scheduleScreenOffKill(long startedAtElapsed) {
         cancelScreenOffCountdown();
 
         long delayMillis = App.settings.getInt(App.SCREEN_OFF_AUTO_KILL_DELAY, 0) * 60 * 1000L;
-        long elapsedMillis = Math.max(0L, System.currentTimeMillis() - startedAt);
+        long nowElapsed = SystemClock.elapsedRealtime();
+        long elapsedMillis = Math.max(0L, nowElapsed - startedAtElapsed);
         long remainingMillis = Math.max(0L, delayMillis - elapsedMillis);
 
         if (remainingMillis > 0L) {
-            AutoKillReceiver.scheduleScreenOffAlarm(this, SystemClock.elapsedRealtime() + remainingMillis);
+            AutoKillReceiver.scheduleScreenOffAlarm(this, nowElapsed + remainingMillis);
             return;
         }
 

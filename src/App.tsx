@@ -10,6 +10,7 @@ import type {
 import { DEFAULT_APPS_CATALOG } from './data/appsCatalog';
 import { getFilteredRunningApps, partitionSelectionApps } from './utils/appFilter';
 import {
+  MAX_BACKUP_BYTES,
   createBackupPayload,
   createDefaultFileName,
   parseAndValidateBackup,
@@ -48,7 +49,15 @@ export function App() {
   }>({ open: false, preview: null, error: null });
 
   const toastTimerRef = useRef<number | null>(null);
+  const killTimerRef = useRef<number | null>(null);
+  const killInFlightRef = useRef(false);
   const toastSeqRef = useRef(0);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  const didMountSettingsRef = useRef(false);
+  const didMountPackagesRef = useRef(false);
+  const didMountAppsRef = useRef(false);
 
   // Sync themeMode (0 = auto, 1 = light, 2 = dark) with <html class="dark">
   useEffect(() => {
@@ -67,14 +76,37 @@ export function App() {
   }, [settings.themeMode]);
 
   useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      if (killTimerRef.current !== null) {
+        window.clearTimeout(killTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!didMountSettingsRef.current) {
+      didMountSettingsRef.current = true;
+      return;
+    }
     saveSettings(settings);
   }, [settings]);
 
   useEffect(() => {
+    if (!didMountPackagesRef.current) {
+      didMountPackagesRef.current = true;
+      return;
+    }
     saveSelectedPackages(selectedPackages);
   }, [selectedPackages]);
 
   useEffect(() => {
+    if (!didMountAppsRef.current) {
+      didMountAppsRef.current = true;
+      return;
+    }
     saveAppsRunningState(appsState);
   }, [appsState]);
 
@@ -117,9 +149,14 @@ export function App() {
     [effectiveAppsForHome, settings, selectedPackages, searchQuery]
   );
 
+  const unfilteredSelectionPartition = useMemo(
+    () => partitionSelectionApps(effectiveAppsForHome, settings, selectedPackages, ''),
+    [effectiveAppsForHome, settings, selectedPackages]
+  );
+
   const selectionPartition = useMemo(
-    () => partitionSelectionApps(appsState, settings, selectedPackages, searchQuery),
-    [appsState, settings, selectedPackages, searchQuery]
+    () => partitionSelectionApps(effectiveAppsForHome, settings, selectedPackages, searchQuery),
+    [effectiveAppsForHome, settings, selectedPackages, searchQuery]
   );
 
   const handleTabChange = (tab: TabRoute) => {
@@ -132,15 +169,20 @@ export function App() {
   };
 
   const handleKillSingleApp = (app: InstalledApp) => {
+    if (killInFlightRef.current) return;
+    killInFlightRef.current = true;
     showToast('loading', 'Killing...');
-    window.setTimeout(() => {
-      if (!settings.engineAccessGranted) {
+    killTimerRef.current = window.setTimeout(() => {
+      killInFlightRef.current = false;
+      killTimerRef.current = null;
+      const latest = settingsRef.current;
+      if (!latest.engineAccessGranted) {
         showToast('error', 'Failed');
         setInfoDialogOpen(true);
         return;
       }
 
-      if (settings.killLevel === 0) {
+      if (latest.killLevel === 0) {
         setSoftKilledTemp((prev) => {
           const next = new Set(prev);
           next.add(app.pkgName);
@@ -158,21 +200,34 @@ export function App() {
     }, 180);
   };
 
+  const handleManualStopApp = (app: InstalledApp) => {
+    setAppsState((prev) =>
+      prev.map((item) =>
+        item.pkgName === app.pkgName ? { ...item, isRunning: false } : item
+      )
+    );
+    showToast('info', `"${app.name}" force stopped manually`);
+  };
+
   const handleKillAllApps = () => {
-    if (runningApps.length === 0) return;
+    if (runningApps.length === 0 || killInFlightRef.current) return;
+    killInFlightRef.current = true;
     const targets = runningApps.map((a) => a.pkgName);
     const count = targets.length;
     showToast('loading', 'Killing...');
 
-    window.setTimeout(() => {
-      if (!settings.engineAccessGranted) {
+    killTimerRef.current = window.setTimeout(() => {
+      killInFlightRef.current = false;
+      killTimerRef.current = null;
+      const latest = settingsRef.current;
+      if (!latest.engineAccessGranted) {
         showToast('error', 'Failed');
         setInfoDialogOpen(true);
         return;
       }
 
       const targetSet = new Set(targets);
-      if (settings.killLevel === 0) {
+      if (latest.killLevel === 0) {
         setSoftKilledTemp((prev) => {
           const next = new Set(prev);
           for (const pkg of targets) next.add(pkg);
@@ -191,13 +246,13 @@ export function App() {
   };
 
   const handleRefreshHome = () => {
-    // Soft-killed apps reappear on refresh; if all apps are dead, allow resetting demo running state
+    // Soft-killed apps reappear on refresh; only reset demo catalog when truly no apps remain running
     if (softKilledTemp.size > 0) {
       setSoftKilledTemp(new Set());
       showToast('info', 'Refreshed running apps');
       return;
     }
-    if (unfilteredRunningApps.length === 0) {
+    if (appsState.every((app) => !app.isRunning)) {
       setAppsState(DEFAULT_APPS_CATALOG.map((app) => ({ ...app })));
       showToast('info', 'Scanned running apps');
       return;
@@ -222,12 +277,16 @@ export function App() {
   };
 
   const handleCopyPkgName = async (pkgName: string) => {
+    if (!navigator.clipboard?.writeText) {
+      showToast('error', 'Clipboard unavailable in this browser context');
+      return;
+    }
     try {
       await navigator.clipboard.writeText(pkgName);
+      showToast('info', 'package name copied to clipboard');
     } catch {
-      // Clipboard API may be unavailable in restricted contexts
+      showToast('error', 'Could not copy package name');
     }
-    showToast('info', 'package name copied to clipboard');
   };
 
   const handleExportBackup = () => {
@@ -242,7 +301,7 @@ export function App() {
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast('success', 'Backup saved successfully');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -251,6 +310,14 @@ export function App() {
   };
 
   const handleImportBackupFile = async (file: File) => {
+    if (file.size > MAX_BACKUP_BYTES) {
+      setBackupPreviewState({
+        open: true,
+        preview: null,
+        error: 'The selected backup is too large.',
+      });
+      return;
+    }
     try {
       const text = await file.text();
       const preview = parseAndValidateBackup(text, file.name);
@@ -268,16 +335,18 @@ export function App() {
     setSettings((prev) => ({
       ...prev,
       ...preview.settings,
-      selectionMode: preview.selectionMode,
     }));
     setBackupPreviewState({ open: false, preview: null, error: null });
     showToast('success', 'Backup restored successfully');
   };
 
+  const unfilteredSelectionCount =
+    unfilteredSelectionPartition.selectedApps.length +
+    unfilteredSelectionPartition.unselectedApps.length;
+
   const showSearchInHeader =
     (activeTab === 'home' && unfilteredRunningApps.length > 0) ||
-    (activeTab === 'selection' &&
-      selectionPartition.selectedApps.length + selectionPartition.unselectedApps.length > 0);
+    (activeTab === 'selection' && unfilteredSelectionCount > 0);
 
   return (
     <div className="h-dvh md:h-auto md:min-h-screen flex flex-col bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 pb-14 md:pb-0">
@@ -285,11 +354,11 @@ export function App() {
 
       {/* Top App Bar matching KillMyApps #C2185B header */}
       <header className="sticky top-0 z-40 bg-[#C2185B] text-white shadow-sm shrink-0">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-8">
           {/* Brand Zone */}
-          <div className="flex items-center gap-3 shrink-0">
-            <SnowLogoIcon className="w-8 h-8 text-white animate-kma-logo shrink-0" />
-            <h1 className="font-display text-xl font-bold italic tracking-tight whitespace-nowrap">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+            <SnowLogoIcon className="w-7 h-7 sm:w-8 sm:h-8 text-white animate-kma-logo shrink-0" />
+            <h1 className="font-display text-base sm:text-xl font-bold italic tracking-tight whitespace-nowrap">
               Kill My Apps
             </h1>
           </div>
@@ -301,6 +370,7 @@ export function App() {
           >
             <button
               type="button"
+              aria-current={activeTab === 'selection' ? 'page' : undefined}
               onClick={() => handleTabChange('selection')}
               className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'selection'
@@ -312,6 +382,7 @@ export function App() {
             </button>
             <button
               type="button"
+              aria-current={activeTab === 'home' ? 'page' : undefined}
               onClick={() => handleTabChange('home')}
               className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'home'
@@ -323,6 +394,7 @@ export function App() {
             </button>
             <button
               type="button"
+              aria-current={activeTab === 'settings' ? 'page' : undefined}
               onClick={() => handleTabChange('settings')}
               className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'settings'
@@ -335,7 +407,7 @@ export function App() {
           </nav>
 
           {/* Right Header Slot: Search on Home/Selection, Donate on Settings */}
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center shrink min-w-0">
             {activeTab === 'settings' ? (
               <a
                 href="https://nowpayments.io/donation/dedeadend/"
@@ -348,7 +420,7 @@ export function App() {
                 Donate
               </a>
             ) : showSearchInHeader ? (
-              <div className="flex items-center gap-2 h-9 md:h-10 w-36 sm:w-56 px-3.5 rounded-full bg-[#2c2c2c]/80 focus-within:bg-[#2c2c2c] transition-colors">
+              <div className="flex items-center gap-1.5 sm:gap-2 h-9 md:h-10 w-full max-w-36 sm:max-w-56 sm:w-56 px-2.5 sm:px-3.5 rounded-full bg-[#2c2c2c]/80 focus-within:bg-[#2c2c2c] transition-colors">
                 <Search className="w-4 h-4 text-white/85 shrink-0" aria-hidden="true" />
                 <input
                   type="search"
@@ -356,7 +428,7 @@ export function App() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search"
                   aria-label="Search apps"
-                  className="w-full bg-transparent text-sm text-white placeholder-white/80 focus:outline-none"
+                  className="w-full min-w-0 bg-transparent text-sm text-white placeholder-white/75 focus:outline-none"
                 />
                 {searchQuery && (
                   <button
@@ -426,6 +498,7 @@ export function App() {
       >
         <button
           type="button"
+          aria-current={activeTab === 'selection' ? 'page' : undefined}
           onClick={() => handleTabChange('selection')}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
             activeTab === 'selection'
@@ -439,6 +512,7 @@ export function App() {
 
         <button
           type="button"
+          aria-current={activeTab === 'home' ? 'page' : undefined}
           onClick={() => handleTabChange('home')}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
             activeTab === 'home'
@@ -452,6 +526,7 @@ export function App() {
 
         <button
           type="button"
+          aria-current={activeTab === 'settings' ? 'page' : undefined}
           onClick={() => handleTabChange('settings')}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
             activeTab === 'settings'
@@ -478,8 +553,10 @@ export function App() {
       <AppInfoDialog
         app={inspectedApp}
         killLevel={settings.killLevel}
+        engineAccessGranted={settings.engineAccessGranted}
         onClose={() => setInspectedApp(null)}
         onForceStop={handleKillSingleApp}
+        onManualStop={handleManualStopApp}
         onCopyPkg={handleCopyPkgName}
       />
     </div>

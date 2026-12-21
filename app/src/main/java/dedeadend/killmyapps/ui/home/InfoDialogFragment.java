@@ -36,6 +36,13 @@ public class InfoDialogFragment extends DialogFragment {
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
         }
         setCancelable(true);
+        contentView.setOnClickListener(v -> dismiss());
+        View card = contentView.findViewById(R.id.dialog_info_card);
+        if (card != null) {
+            card.setOnClickListener(v -> {
+                // Consume taps inside the card so only outside taps dismiss.
+            });
+        }
 
         Button close = contentView.findViewById(R.id.close_dialog_btn);
         close.setOnClickListener(v -> dismiss());

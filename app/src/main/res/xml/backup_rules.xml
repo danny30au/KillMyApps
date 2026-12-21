@@ -6,4 +6,10 @@
     <include
         domain="database"
         path="database" />
+    <include
+        domain="database"
+        path="database-wal" />
+    <include
+        domain="database"
+        path="database-shm" />
 </full-backup-content>

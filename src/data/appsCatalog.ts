@@ -1,4 +1,4 @@
-import type { InstalledApp } from '../types';
+import type { InstalledApp } from '../types.ts';
 
 export const APP_PACKAGE_NAME = 'dedeadend.killmyapps';
 export const APP_VERSION = '1.7';
