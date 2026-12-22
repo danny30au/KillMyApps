@@ -26,10 +26,13 @@ abstract class Database : RoomDatabase() {
     companion object {
         @JvmStatic
         fun create(context: Context): Database {
+            val appContext = context.applicationContext
+            val dbFile = appContext.getDatabasePath("database")
+            dbFile.parentFile?.mkdirs()
             return Room.databaseBuilder(
-                context.applicationContext,
+                appContext,
                 Database::class.java,
-                "database"
+                dbFile.absolutePath
             )
                 .setDriver(AndroidSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
