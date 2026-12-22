@@ -87,12 +87,14 @@ public class HomeFragment extends Fragment {
                     }
 
                     @Override
-                    public void onKillFailed() {
+                    public void onKillFailed(boolean accessError) {
                         if (binding == null || !isAdded()) return;
                         if (capsuleToast != null) {
                             capsuleToast.updateError("Failed");
                         }
-                        showInfoDialog();
+                        if (accessError) {
+                            showInfoDialog();
+                        }
                     }
                 });
             }
@@ -155,6 +157,9 @@ public class HomeFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (binding != null) {
+            binding.homeRecyclerView.setAdapter(null);
+        }
         adapter = null;
         binding = null;
         super.onDestroyView();
@@ -182,6 +187,9 @@ public class HomeFragment extends Fragment {
 
         if (isEmpty) {
             binding.killAllBtn.setVisibility(View.GONE);
+            if (binding.allDeadImage.getDrawable() == null) {
+                binding.allDeadImage.setImageResource(R.drawable.luffy);
+            }
             binding.allDead.setAlpha(0f);
             binding.allDead.setVisibility(View.VISIBLE);
             binding.allDead.animate().alpha(1f).setDuration(800L).setStartDelay(200L).withLayer().start();
@@ -215,13 +223,15 @@ public class HomeFragment extends Fragment {
                 }
 
                 @Override
-                public void onKillFailed() {
+                public void onKillFailed(boolean accessError) {
                     killAllInProgress = false;
                     if (binding == null || !isAdded()) return;
                     if (capsuleToast != null) {
                         capsuleToast.updateError("Failed");
                     }
-                    showInfoDialog();
+                    if (accessError) {
+                        showInfoDialog();
+                    }
                 }
             });
         });

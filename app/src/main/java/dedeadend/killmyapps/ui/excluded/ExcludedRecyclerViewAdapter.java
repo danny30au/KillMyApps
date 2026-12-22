@@ -122,6 +122,11 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
             return;
         }
 
+        if (displayedExcludedCount == excludedCount && isContentIdentical(displayList, filtered)) {
+            diffGeneration++;
+            return;
+        }
+
         final int generation = ++diffGeneration;
         final List<AppInfo> oldSnapshot = new ArrayList<>(displayList);
         final List<AppInfo> newSnapshot = filtered;
@@ -172,6 +177,21 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
         });
     }
 
+    private static boolean isContentIdentical(List<AppInfo> oldList, List<AppInfo> newList) {
+        int size = oldList.size();
+        if (size != newList.size()) return false;
+        for (int i = 0; i < size; i++) {
+            AppInfo a = oldList.get(i);
+            AppInfo b = newList.get(i);
+            if (!a.getPkgName().equals(b.getPkgName())
+                    || !a.getName().equals(b.getName())
+                    || !AppListHelper.hasSameIcon(a.getIcon(), b.getIcon())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void insertSorted(List<AppInfo> list, AppInfo item) {
         int index = Collections.binarySearch(list, item);
         if (index < 0) index = -index - 1;
@@ -205,12 +225,13 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
 
                 displayList.remove(pos);
                 displayedExcludedCount = Math.max(0, displayedExcludedCount - 1);
+                int incStart = Math.min(displayedExcludedCount, displayList.size());
                 int relTarget = Collections.binarySearch(
-                        displayList.subList(displayedExcludedCount, displayList.size()),
+                        displayList.subList(incStart, displayList.size()),
                         clickedApp
                 );
                 if (relTarget < 0) relTarget = -relTarget - 1;
-                int targetPos = displayedExcludedCount + relTarget;
+                int targetPos = incStart + relTarget;
                 displayList.add(targetPos, clickedApp);
                 if (pos != targetPos) {
                     notifyItemMoved(pos, targetPos);
@@ -260,7 +281,7 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position, @NonNull List<Object> payloads) {
         if (!payloads.isEmpty() && payloads.contains(PAYLOAD_TOGGLE)) {
-            bindToggleIcon(holder, displayList.get(position).getPkgName());
+            bindToggleIcon(holder, displayList.get(position));
             return;
         }
         onBindViewHolder(holder, position);
@@ -275,17 +296,19 @@ public class ExcludedRecyclerViewAdapter extends RecyclerView.Adapter<ExcludedRe
             holder.pkgName.setText(item.getPkgName());
         }
         holder.icon.setImageDrawable(item.getIcon());
-        bindToggleIcon(holder, item.getPkgName());
+        bindToggleIcon(holder, item);
         AppAdapterHelper.applyScrollAnimation(holder.itemView, prefs.scrollAnimationEnabled);
     }
 
-    private void bindToggleIcon(@NonNull ViewHolder holder, String pkgName) {
-        if (excludedSet.contains(pkgName)) {
+    private void bindToggleIcon(@NonNull ViewHolder holder, AppInfo item) {
+        if (excludedSet.contains(item.getPkgName())) {
             holder.add.setImageDrawable(removeIcon);
             holder.add.setRotation(0f);
+            holder.add.setContentDescription("Remove " + item.getName() + " from selection");
         } else {
             holder.add.setImageDrawable(addIcon);
             holder.add.setRotation(45f);
+            holder.add.setContentDescription("Add " + item.getName() + " to selection");
         }
     }
 

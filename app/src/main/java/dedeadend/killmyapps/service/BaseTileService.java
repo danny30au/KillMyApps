@@ -64,7 +64,7 @@ public abstract class BaseTileService extends TileService {
             if (isDestroyed) {
                 return;
             }
-            updateTile(result.status, Tile.STATE_ACTIVE);
+            updateTile(result.status, result.success ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
             App.handler.removeCallbacks(resetTile);
             App.handler.postDelayed(resetTile, RESET_DELAY_MS);
         });

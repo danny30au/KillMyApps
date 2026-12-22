@@ -81,9 +81,9 @@ public final class KillCommandHelper {
 
     public static String buildSingleKillScript(String pkgName, int level) {
         if (!isSafePackageName(pkgName)) return null;
-        StringBuilder sb = new StringBuilder(140);
+        StringBuilder sb = new StringBuilder(level == 2 ? 280 : 160);
         sb.append("status=0\n");
-        appendKillCommands(sb, pkgName, level);
+        appendKillCommands(sb, pkgName, level, false);
         sb.append("exit $status\n");
         return sb.toString();
     }
@@ -98,9 +98,10 @@ public final class KillCommandHelper {
             return new BatchScript(script, false, 0);
         }
 
-        int estimatedPerPkg = (level == 2) ? 132 : (level == 0 ? 84 : 52);
-        StringBuilder sb = new StringBuilder(packages.size() * estimatedPerPkg + 48);
+        int estimatedPerPkg = (level == 2) ? 248 : (level == 0 ? 112 : 60);
+        StringBuilder sb = new StringBuilder(packages.size() * estimatedPerPkg + 96);
         sb.append("status=0\n");
+        sb.append("any_ok=0\n");
         boolean killSelf = false;
         int count = 0;
 
@@ -111,15 +112,18 @@ public final class KillCommandHelper {
                 continue;
             }
             if (!isSafePackageName(pkg)) continue;
-            appendKillCommands(sb, pkg, level);
+            appendKillCommands(sb, pkg, level, true);
             count++;
         }
 
-        if (includeSleep) {
-            sb.append(CMD_SLEEP).append(" || status=1\n");
-        }
         if (count == 0 && !includeSleep) {
             return new BatchScript("", killSelf, 0);
+        }
+        if (count > 0) {
+            sb.append("if [ \"$any_ok\" != 1 ]; then status=1; fi\n");
+        }
+        if (includeSleep) {
+            sb.append(CMD_SLEEP).append(" || status=1\n");
         }
         sb.append("exit $status\n");
         return new BatchScript(sb.toString(), killSelf, count);
@@ -137,26 +141,29 @@ public final class KillCommandHelper {
     }
 
     /**
-     * Uses `cmd activity` directly to skip spawning `/system/bin/am` for every package,
-     * and propagates actual kill failures via `status` while keeping Level 2 suspend best-effort.
+     * Uses `cmd activity` directly to skip spawning `/system/bin/am` for every package.
+     * In batch mode, succeed if at least one kill command succeeds so a single protected
+     * or multi-user package does not fail the entire batch.
      */
-    private static void appendKillCommands(StringBuilder sb, String pkgName, int level) {
+    private static void appendKillCommands(StringBuilder sb, String pkgName, int level, boolean batchMode) {
+        String killSuffix = batchMode ? " && any_ok=1\n" : " || status=1\n";
         switch (level) {
             case 0:
-                sb.append("cmd activity kill ").append(pkgName).append(" || status=1\n");
-                sb.append("cmd activity set-inactive ").append(pkgName).append(" true || status=1\n");
+                sb.append("cmd activity kill ").append(pkgName).append(killSuffix);
+                sb.append("cmd activity set-inactive ").append(pkgName).append(" true 2>/dev/null || true\n");
                 break;
 
             case 2:
-                sb.append("cmd activity force-stop ").append(pkgName).append(" || status=1\n");
-                sb.append("(cmd package suspend ").append(pkgName)
-                        .append(" 2>/dev/null && cmd package unsuspend ").append(pkgName)
-                        .append(" 2>/dev/null) || true\n");
+                sb.append("cmd activity force-stop ").append(pkgName).append(killSuffix);
+                sb.append("(s=0; trap '[ \"$s\" = 1 ] && cmd package unsuspend ").append(pkgName)
+                        .append(" 2>/dev/null || true' EXIT TERM INT HUP; if cmd package suspend ").append(pkgName)
+                        .append(" 2>/dev/null; then s=1; cmd package unsuspend ").append(pkgName)
+                        .append(" 2>/dev/null && s=0; fi) || true\n");
                 break;
 
             case 1:
             default:
-                sb.append("cmd activity force-stop ").append(pkgName).append(" || status=1\n");
+                sb.append("cmd activity force-stop ").append(pkgName).append(killSuffix);
                 break;
         }
     }

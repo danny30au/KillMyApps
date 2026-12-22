@@ -33,6 +33,7 @@ export const AppRow = memo(function AppRow({
 
   const startLongPress = () => {
     if (!longClickToMenu) return;
+    cancelLongPress();
     longPressedRef.current = false;
     longPressTimerRef.current = window.setTimeout(() => {
       longPressedRef.current = true;
@@ -87,6 +88,10 @@ export const AppRow = memo(function AppRow({
         onContextMenu={(e) => {
           if (longClickToMenu) {
             e.preventDefault();
+            cancelLongPress();
+            if (longPressedRef.current) {
+              return;
+            }
             onCopyPkg(app.pkgName);
           }
         }}

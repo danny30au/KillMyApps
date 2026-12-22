@@ -33,6 +33,7 @@ public class AutoKillService extends Service {
     private static final int NOTIFICATION_ID = 1001;
     private static final long IMMEDIATE_KILL_WAKE_LOCK_MS = 50_000L;
 
+    private final Object wakeLockLock = new Object();
     private PowerManager.WakeLock currentWakeLock;
     private PowerManager powerManager;
     private Notification foregroundNotification;
@@ -176,18 +177,26 @@ public class AutoKillService extends Service {
         }
 
         final PowerManager.WakeLock scheduledWakeLock = wakeLock;
-        currentWakeLock = scheduledWakeLock;
+        final PowerManager.WakeLock previousWakeLock;
+        synchronized (wakeLockLock) {
+            previousWakeLock = currentWakeLock;
+            currentWakeLock = scheduledWakeLock;
+        }
+        if (previousWakeLock != null && previousWakeLock != scheduledWakeLock) {
+            releaseWakeLock(previousWakeLock);
+        }
         try {
-            AutoKillHelper.executeScreenOffKill(() -> {
-                releaseWakeLock(scheduledWakeLock);
-                if (currentWakeLock == scheduledWakeLock) {
-                    currentWakeLock = null;
-                }
-            });
+            AutoKillHelper.executeScreenOffKill(() -> clearAndReleaseWakeLock(scheduledWakeLock));
         } catch (RuntimeException e) {
             LogHelper.create(LogHelper.TAG_AUTO_KILL, e.getMessage());
-            releaseWakeLock(scheduledWakeLock);
-            if (currentWakeLock == scheduledWakeLock) {
+            clearAndReleaseWakeLock(scheduledWakeLock);
+        }
+    }
+
+    private void clearAndReleaseWakeLock(PowerManager.WakeLock wakeLock) {
+        releaseWakeLock(wakeLock);
+        synchronized (wakeLockLock) {
+            if (currentWakeLock == wakeLock) {
                 currentWakeLock = null;
             }
         }
@@ -196,8 +205,12 @@ public class AutoKillService extends Service {
     private void cancelScreenOffCountdown() {
         AutoKillHelper.invalidateScreenOffKill();
         AutoKillReceiver.cancelScreenOffAlarm(this);
-        releaseWakeLock(currentWakeLock);
-        currentWakeLock = null;
+        final PowerManager.WakeLock wakeLockToRelease;
+        synchronized (wakeLockLock) {
+            wakeLockToRelease = currentWakeLock;
+            currentWakeLock = null;
+        }
+        releaseWakeLock(wakeLockToRelease);
     }
 
     private void releaseWakeLock(PowerManager.WakeLock wakeLock) {

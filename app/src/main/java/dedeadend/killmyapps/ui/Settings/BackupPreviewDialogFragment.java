@@ -208,7 +208,7 @@ public class BackupPreviewDialogFragment extends DialogFragment {
                 Bundle result = new Bundle();
                 getParentFragmentManager().setFragmentResult(RESULT_KEY, result);
                 Toast.makeText(appContext, "Backup restored successfully", Toast.LENGTH_LONG).show();
-                dismiss();
+                dismissAllowingStateLoss();
             });
         });
     }

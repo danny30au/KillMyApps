@@ -31,27 +31,35 @@ export function isSafePackageName(pkg: string | null | undefined): pkg is string
   return hasDot && !prevDot;
 }
 
-function getKillCommandsForPackage(pkgName: string, level: KillLevel): string[] {
+function getKillCommandsForPackage(
+  pkgName: string,
+  level: KillLevel,
+  batchMode: boolean
+): string[] {
+  const killSuffix = batchMode ? ' && any_ok=1' : ' || status=1';
   switch (level) {
     case 0: // Soft
       return [
-        `cmd activity kill ${pkgName} || status=1`,
-        `cmd activity set-inactive ${pkgName} true || status=1`,
+        `cmd activity kill ${pkgName}${killSuffix}`,
+        `cmd activity set-inactive ${pkgName} true 2>/dev/null || true`,
       ];
     case 2: // Killer
       return [
-        `cmd activity force-stop ${pkgName} || status=1`,
+        `cmd activity force-stop ${pkgName}${killSuffix}`,
         `(s=0; trap '[ "$s" = 1 ] && cmd package unsuspend ${pkgName} 2>/dev/null || true' EXIT TERM INT HUP; if cmd package suspend ${pkgName} 2>/dev/null; then s=1; cmd package unsuspend ${pkgName} 2>/dev/null && s=0; fi) || true`,
       ];
     case 1: // Deep (default)
     default:
-      return [`cmd activity force-stop ${pkgName} || status=1`];
+      return [`cmd activity force-stop ${pkgName}${killSuffix}`];
   }
 }
 
 export function buildSingleKillScript(pkgName: string, level: KillLevel): string | null {
   if (!isSafePackageName(pkgName)) return null;
-  return ['status=0', ...getKillCommandsForPackage(pkgName, level), 'exit $status'].join('\n') + '\n';
+  return (
+    ['status=0', ...getKillCommandsForPackage(pkgName, level, false), 'exit $status'].join('\n') +
+    '\n'
+  );
 }
 
 export interface BatchScriptResult {
@@ -73,7 +81,7 @@ export function buildBatchScript(
     };
   }
 
-  const lines: string[] = ['status=0'];
+  const lines: string[] = ['status=0', 'any_ok=0'];
   let killSelf = false;
   let targetCount = 0;
 
@@ -83,16 +91,20 @@ export function buildBatchScript(
       continue;
     }
     if (!isSafePackageName(pkg)) continue;
-    lines.push(...getKillCommandsForPackage(pkg, level));
+    lines.push(...getKillCommandsForPackage(pkg, level, true));
     targetCount++;
-  }
-
-  if (includeSleep) {
-    lines.push(`${CMD_SLEEP} || status=1`);
   }
 
   if (targetCount === 0 && !includeSleep) {
     return { script: '', killSelf, targetCount: 0 };
+  }
+
+  if (targetCount > 0) {
+    lines.push('if [ "$any_ok" != 1 ]; then status=1; fi');
+  }
+
+  if (includeSleep) {
+    lines.push(`${CMD_SLEEP} || status=1`);
   }
 
   lines.push('exit $status');

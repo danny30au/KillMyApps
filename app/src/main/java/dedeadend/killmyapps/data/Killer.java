@@ -17,10 +17,16 @@ public class Killer {
     public static final class KillOutcome {
         public final boolean success;
         public final boolean killSelf;
+        public final boolean accessError;
 
         public KillOutcome(boolean success, boolean killSelf) {
+            this(success, killSelf, false);
+        }
+
+        public KillOutcome(boolean success, boolean killSelf, boolean accessError) {
             this.success = success;
             this.killSelf = killSelf;
+            this.accessError = accessError;
         }
     }
 
@@ -80,7 +86,7 @@ public class Killer {
         int killLevel = App.settings.getInt(App.KILLER_LEVEL, 1);
 
         if (!ensureShizukuAccessIfNeeded(killerMode, allowInteractivePrompt))
-            return new KillOutcome(false, false);
+            return new KillOutcome(false, false, true);
 
         int result;
         if (killerMode == 1) {
@@ -96,14 +102,14 @@ public class Killer {
                     ? ShizukuPlusUtils.killAndSleepPackages(packages, killLevel)
                     : ShizukuPlusUtils.killListOfPackages(packages, killLevel);
         } else {
-            return new KillOutcome(false, false);
+            return new KillOutcome(false, false, true);
         }
 
         if (result == 0)
             return new KillOutcome(true, false);
         if (result == 1)
             return new KillOutcome(true, true);
-        return new KillOutcome(false, false);
+        return new KillOutcome(false, false, killerMode == 1);
     }
 
     public static KillOutcome killAppOutcome(String pkgName) {
@@ -117,7 +123,7 @@ public class Killer {
         int killLevel = App.settings.getInt(App.KILLER_LEVEL, 1);
 
         if (!ensureShizukuAccessIfNeeded(killerMode, true))
-            return new KillOutcome(false, false);
+            return new KillOutcome(false, false, true);
 
         boolean ok;
         if (killerMode == 1)
@@ -127,8 +133,8 @@ public class Killer {
         else if (killerMode == 3)
             ok = ShizukuPlusUtils.killApp(pkgName, killLevel);
         else
-            ok = false;
-        return new KillOutcome(ok, false);
+            return new KillOutcome(false, false, true);
+        return new KillOutcome(ok, false, killerMode == 1 && !ok);
     }
 
     public static boolean killApp(String pkgName) {

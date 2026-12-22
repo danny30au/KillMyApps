@@ -50,6 +50,7 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null);
   const killTimersRef = useRef<Set<number>>(new Set());
   const toastSeqRef = useRef(0);
+  const killAllInProgressRef = useRef(false);
 
   useEffect(() => {
     const timers = killTimersRef.current;
@@ -62,6 +63,7 @@ export function App() {
         window.clearTimeout(timerId);
       }
       timers.clear();
+      killAllInProgressRef.current = false;
     };
   }, []);
 
@@ -191,13 +193,15 @@ export function App() {
   );
 
   const handleKillAllApps = useCallback(() => {
-    if (runningApps.length === 0) return;
+    if (killAllInProgressRef.current || runningApps.length === 0) return;
+    killAllInProgressRef.current = true;
     const targets = runningApps.map((a) => a.pkgName);
     const count = targets.length;
     showToast('loading', 'Killing...');
 
     const timerId = window.setTimeout(() => {
       killTimersRef.current.delete(timerId);
+      killAllInProgressRef.current = false;
       if (!settings.engineAccessGranted) {
         showToast('error', 'Failed');
         setInfoDialogOpen(true);
@@ -225,15 +229,20 @@ export function App() {
   }, [runningApps, settings.engineAccessGranted, settings.killLevel, showToast]);
 
   const handleRefreshHome = () => {
-    // Soft-killed apps reappear on refresh; if all apps are dead, allow resetting demo running state
+    // Soft-killed apps reappear on refresh; if all apps are dead globally, allow resetting demo running state
     if (softKilledTemp.size > 0) {
       setSoftKilledTemp(new Set());
       showToast('info', 'Refreshed running apps');
       return;
     }
-    if (unfilteredRunningApps.length === 0) {
+    const anyRunning = appsState.some((app) => app.isRunning);
+    if (!anyRunning) {
       setAppsState(DEFAULT_APPS_CATALOG.map((app) => ({ ...app })));
       showToast('info', 'Scanned running apps');
+      return;
+    }
+    if (unfilteredRunningApps.length === 0) {
+      showToast('info', 'No running apps match your current filters');
       return;
     }
     showToast('info', 'Running apps list up to date');

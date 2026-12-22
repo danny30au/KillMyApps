@@ -29,7 +29,7 @@ public class HomeViewModel extends ViewModel {
 
     public void refreshList(boolean forceRefreshCache) {
         int gen = refreshGeneration.incrementAndGet();
-        App.executorService.execute(() -> {
+        App.uiLoadExecutorService.execute(() -> {
             List<AppInfo> apps = AppListHelper.getFilteredAppsList(App.context, false, forceRefreshCache);
             Collections.sort(apps);
 
@@ -98,7 +98,7 @@ public class HomeViewModel extends ViewModel {
                     }
                 } else {
                     refreshList(false);
-                    onResultListener.onKillFailed();
+                    onResultListener.onKillFailed(outcome.accessError);
                 }
             });
         });
@@ -114,7 +114,7 @@ public class HomeViewModel extends ViewModel {
                         App.handler.postDelayed(Killer::selfDestruct, 300L);
                     }
                 } else {
-                    onResultListener.onKillFailed();
+                    onResultListener.onKillFailed(outcome.accessError);
                 }
             });
         });
@@ -123,6 +123,6 @@ public class HomeViewModel extends ViewModel {
     public interface OnResultListener {
         void onKillSuccessfully(int count);
 
-        void onKillFailed();
+        void onKillFailed(boolean accessError);
     }
 }

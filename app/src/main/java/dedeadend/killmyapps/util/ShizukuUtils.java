@@ -12,7 +12,7 @@ import rikka.shizuku.Shizuku;
 
 public class ShizukuUtils {
 
-    private static final long TIMEOUT_SECONDS = 10;
+    private static final long TIMEOUT_SECONDS = 30;
     private static final int SHIZUKU_REQ_CODE = 1001;
 
     public static boolean checkShizuku() {

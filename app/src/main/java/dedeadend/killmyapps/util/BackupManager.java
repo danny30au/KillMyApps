@@ -120,7 +120,7 @@ public class BackupManager {
         }
 
         try {
-            replacePackages(previousPackages, newPackages);
+            replacePackages(newPackages);
         } catch (RuntimeException e) {
             throw new BackupException("Could not restore the app selection. Existing data was kept.", e);
         }
@@ -135,20 +135,20 @@ public class BackupManager {
             editor.putInt(App.SELECTION_MODE, backup.selectionMode);
 
             if (!editor.commit())
-                throw rollbackRestore(newPackages, previousPackages, previousSettings, updatedKeys, null);
+                throw rollbackRestore(previousPackages, previousSettings, updatedKeys, null);
         } catch (BackupException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw rollbackRestore(newPackages, previousPackages, previousSettings, updatedKeys, e);
+            throw rollbackRestore(previousPackages, previousSettings, updatedKeys, e);
         }
 
         App.handler.post(() -> {
             App.setAppThemeMode();
-            App.initAutoKillServices();
+            App.initAutoKillServicesAfterRestore();
         });
     }
 
-    private static void replacePackages(List<PKGName> currentPackages, List<PKGName> newPackages) {
+    private static void replacePackages(List<PKGName> newPackages) {
         App.database.runInTransaction(() -> {
             excludedPkgDao dao = App.database.excludedPkgDao();
             dao.deleteAll();
@@ -158,13 +158,12 @@ public class BackupManager {
         });
     }
 
-    private static BackupException rollbackRestore(List<PKGName> appliedPackages,
-                                                   List<PKGName> previousPackages,
+    private static BackupException rollbackRestore(List<PKGName> previousPackages,
                                                    Map<String, ?> previousSettings,
                                                    List<String> updatedKeys,
                                                    RuntimeException cause) {
         boolean settingsRestored = restorePreviousSettings(previousSettings, updatedKeys);
-        boolean packagesRestored = restorePackages(appliedPackages, previousPackages);
+        boolean packagesRestored = restorePackages(previousPackages);
 
         String message = settingsRestored && packagesRestored
                 ? "Could not save backup settings. Previous data was restored."
@@ -192,10 +191,9 @@ public class BackupManager {
         }
     }
 
-    private static boolean restorePackages(List<PKGName> appliedPackages,
-                                           List<PKGName> previousPackages) {
+    private static boolean restorePackages(List<PKGName> previousPackages) {
         try {
-            replacePackages(appliedPackages, previousPackages);
+            replacePackages(previousPackages);
             return true;
         } catch (RuntimeException e) {
             return false;

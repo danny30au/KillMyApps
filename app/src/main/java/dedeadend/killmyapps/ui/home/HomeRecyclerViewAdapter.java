@@ -212,6 +212,7 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
             holder.pkgName.setText(item.getPkgName());
         }
         holder.icon.setImageDrawable(item.getIcon());
+        holder.pause.setContentDescription("Kill " + item.getName());
         AppAdapterHelper.applyScrollAnimation(holder.itemView, prefs.scrollAnimationEnabled);
     }
 

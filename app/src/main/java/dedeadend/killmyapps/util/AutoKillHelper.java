@@ -292,7 +292,7 @@ public class AutoKillHelper {
 
     public static void enableScreenOffKill() {
         synchronized (STATE_LOCK) {
-            syncServiceState();
+            syncServiceState(AutoKillService.ACTION_SKIP_SCHEDULED_FALLBACK);
         }
     }
 

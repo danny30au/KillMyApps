@@ -1,5 +1,6 @@
 import { DEFAULT_APPS_CATALOG, DEFAULT_SELECTED_PACKAGES } from '../data/appsCatalog';
 import { DEFAULT_SETTINGS, type AppSettings, type InstalledApp } from '../types';
+import { isSafePackageName } from './killCommands';
 
 const SETTINGS_KEY = 'killmyapps_settings_v1';
 const SELECTED_PKGS_KEY = 'killmyapps_selected_packages_v1';
@@ -129,11 +130,17 @@ export function loadSelectedPackages(): string[] {
   try {
     const raw = localStorage.getItem(SELECTED_PKGS_KEY);
     if (!raw) return [...DEFAULT_SELECTED_PACKAGES];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
-      return parsed;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_SELECTED_PACKAGES];
+    const seen = new Set<string>();
+    for (const item of parsed) {
+      if (typeof item !== 'string') continue;
+      const trimmed = item.trim();
+      if (isSafePackageName(trimmed)) {
+        seen.add(trimmed);
+      }
     }
-    return [...DEFAULT_SELECTED_PACKAGES];
+    return Array.from(seen);
   } catch {
     return [...DEFAULT_SELECTED_PACKAGES];
   }
