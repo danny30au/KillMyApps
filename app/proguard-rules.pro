@@ -11,3 +11,6 @@
 # 3. Keep AIDL Interface & Stub classes (Prevent Binder IPC Mismatch)
 -keep interface dedeadend.killmyapps.IKillAppService { *; }
 -keep class dedeadend.killmyapps.IKillAppService$* { *; }
+
+# 4. Keep Room 3 generated database implementation
+-keep class dedeadend.killmyapps.data.Database_Impl { <init>(); }
