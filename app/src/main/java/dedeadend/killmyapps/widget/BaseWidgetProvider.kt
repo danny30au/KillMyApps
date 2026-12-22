@@ -217,15 +217,18 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         cancelPendingReset(appContext, widgetId)
 
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        alarmManager?.set(
-            AlarmManager.ELAPSED_REALTIME,
-            SystemClock.elapsedRealtime() + RESET_DELAY_MS + 1000L,
-            getResetPendingIntent(
-                appContext,
-                widgetId,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+        val resetPi = getResetPendingIntent(
+            appContext,
+            widgetId,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        if (alarmManager != null && resetPi != null) {
+            alarmManager.set(
+                AlarmManager.ELAPSED_REALTIME,
+                SystemClock.elapsedRealtime() + RESET_DELAY_MS + 1000L,
+                resetPi
+            )
+        }
 
         val resetRunnable = object : Runnable {
             override fun run() {
@@ -252,7 +255,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun getResetPendingIntent(context: Context, widgetId: Int, flags: Int): PendingIntent {
+    private fun getResetPendingIntent(context: Context, widgetId: Int, flags: Int): PendingIntent? {
         val simpleName = javaClass.simpleName
         val resetIntent = Intent(context, javaClass).apply {
             action = ACTION_RESET

@@ -190,7 +190,7 @@ object AppListHelper {
             var label = LABEL_CACHE[pkg]
             if (label == null) {
                 val loaded = app.loadLabel(pm)
-                label = loaded?.toString() ?: pkg
+                label = loaded.toString()
                 LABEL_CACHE[pkg] = label
             }
 

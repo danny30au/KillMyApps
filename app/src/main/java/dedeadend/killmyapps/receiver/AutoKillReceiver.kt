@@ -140,13 +140,14 @@ class AutoKillReceiver : BroadcastReceiver() {
         @JvmStatic
         fun scheduleScreenOffAlarm(context: Context, triggerAtElapsedRealtime: Long) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = getScreenOffPendingIntent(
+                context,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            ) ?: return
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 triggerAtElapsedRealtime,
-                getScreenOffPendingIntent(
-                    context,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                pi
             )
         }
 
@@ -186,13 +187,14 @@ class AutoKillReceiver : BroadcastReceiver() {
                 scheduledTime.add(Calendar.DAY_OF_YEAR, 1)
             }
 
+            val pi = getAlarmPendingIntent(
+                context,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            ) ?: return
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 scheduledTime.timeInMillis,
-                getAlarmPendingIntent(
-                    context,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                pi
             )
         }
 
@@ -209,14 +211,14 @@ class AutoKillReceiver : BroadcastReceiver() {
             }
         }
 
-        private fun getAlarmPendingIntent(context: Context, flags: Int): PendingIntent {
+        private fun getAlarmPendingIntent(context: Context, flags: Int): PendingIntent? {
             val intent = Intent(context, AutoKillReceiver::class.java).apply {
                 action = ACTION_SCHEDULED_KILL
             }
             return PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, intent, flags)
         }
 
-        private fun getScreenOffPendingIntent(context: Context, flags: Int): PendingIntent {
+        private fun getScreenOffPendingIntent(context: Context, flags: Int): PendingIntent? {
             val intent = Intent(context, AutoKillReceiver::class.java).apply {
                 action = ACTION_SCREEN_OFF_KILL
             }
