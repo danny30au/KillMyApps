@@ -12,5 +12,11 @@
 -keep interface dedeadend.killmyapps.IKillAppService { *; }
 -keep class dedeadend.killmyapps.IKillAppService$* { *; }
 
-# 4. Keep Room 3 generated database implementation
--keep class dedeadend.killmyapps.data.Database_Impl { <init>(); }
+# 4. Keep Room 3 database classes, generated implementation, DAO, and entity
+-keep class * extends androidx.room3.RoomDatabase {
+    <init>();
+}
+-keep class dedeadend.killmyapps.data.Database_Impl { *; }
+-keep @androidx.room3.Entity class * { *; }
+-keep @androidx.room3.Dao interface * { *; }
+-keep @androidx.room3.Dao class * { *; }
