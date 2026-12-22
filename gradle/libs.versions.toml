@@ -8,7 +8,7 @@ lifecycleLivedataKtx = "2.11.1"
 lifecycleViewmodelKtx = "2.11.1"
 navigationFragment = "2.10.2"
 navigationUi = "2.10.2"
-roomRuntime = "2.8.5"
+roomRuntime = "3.0.3"
 swiperefreshlayout = "1.2.0"
 
 [libraries]
