@@ -71,7 +71,7 @@ public class SettingsViewModel extends ViewModel {
         showAppsPkgName.setValue(App.settings.getBoolean(App.SHOW_PKG_NAME, true));
         clickToAppInfo.setValue(App.settings.getBoolean(App.CLICK_TO_APP_INFO, true));
         longClickToMenu.setValue(App.settings.getBoolean(App.LONG_CLICK_TO_MENU, true));
-        showScrollAnimation.setValue(App.settings.getBoolean(App.SHOW_SCROLL_ANIMATION, true));
+        showScrollAnimation.setValue(App.settings.getBoolean(App.SHOW_SCROLL_ANIMATION, false));
         screenOffAutoKill.setValue(App.settings.getBoolean(App.SCREEN_OFF_AUTO_KILL, false));
         screenOffAutoKillDelay.setValue(App.settings.getInt(App.SCREEN_OFF_AUTO_KILL_DELAY, 0));
         scheduledAutoKill.setValue(App.settings.getBoolean(App.SCHEDULED_AUTO_KILL, false));

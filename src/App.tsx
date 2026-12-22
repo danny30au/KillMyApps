@@ -10,7 +10,6 @@ import type {
 import { DEFAULT_APPS_CATALOG } from './data/appsCatalog';
 import { getFilteredRunningApps, partitionSelectionApps } from './utils/appFilter';
 import {
-  MAX_BACKUP_BYTES,
   createBackupPayload,
   createDefaultFileName,
   parseAndValidateBackup,
@@ -41,7 +40,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
   const [infoDialogOpen, setInfoDialogOpen] = useState(false);
-  const [inspectedPkgName, setInspectedPkgName] = useState<string | null>(null);
+  const [inspectedApp, setInspectedApp] = useState<InstalledApp | null>(null);
   const [backupPreviewState, setBackupPreviewState] = useState<{
     open: boolean;
     preview: BackupPreviewData | null;
@@ -49,15 +48,22 @@ export function App() {
   }>({ open: false, preview: null, error: null });
 
   const toastTimerRef = useRef<number | null>(null);
-  const killTimerRef = useRef<number | null>(null);
-  const killInFlightRef = useRef(false);
+  const killTimersRef = useRef<Set<number>>(new Set());
   const toastSeqRef = useRef(0);
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
 
-  const didMountSettingsRef = useRef(false);
-  const didMountPackagesRef = useRef(false);
-  const didMountAppsRef = useRef(false);
+  useEffect(() => {
+    const timers = killTimersRef.current;
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      for (const timerId of timers) {
+        window.clearTimeout(timerId);
+      }
+      timers.clear();
+    };
+  }, []);
 
   // Sync themeMode (0 = auto, 1 = light, 2 = dark) with <html class="dark">
   useEffect(() => {
@@ -76,37 +82,14 @@ export function App() {
   }, [settings.themeMode]);
 
   useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      if (killTimerRef.current !== null) {
-        window.clearTimeout(killTimerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!didMountSettingsRef.current) {
-      didMountSettingsRef.current = true;
-      return;
-    }
     saveSettings(settings);
   }, [settings]);
 
   useEffect(() => {
-    if (!didMountPackagesRef.current) {
-      didMountPackagesRef.current = true;
-      return;
-    }
     saveSelectedPackages(selectedPackages);
   }, [selectedPackages]);
 
   useEffect(() => {
-    if (!didMountAppsRef.current) {
-      didMountAppsRef.current = true;
-      return;
-    }
     saveAppsRunningState(appsState);
   }, [appsState]);
 
@@ -133,14 +116,6 @@ export function App() {
     );
   }, [appsState, softKilledTemp]);
 
-  const inspectedApp = useMemo(
-    () =>
-      inspectedPkgName
-        ? effectiveAppsForHome.find((a) => a.pkgName === inspectedPkgName) ?? null
-        : null,
-    [effectiveAppsForHome, inspectedPkgName]
-  );
-
   const unfilteredRunningApps = useMemo(
     () => getFilteredRunningApps(effectiveAppsForHome, settings, selectedPackages, ''),
     [effectiveAppsForHome, settings, selectedPackages]
@@ -157,14 +132,9 @@ export function App() {
     [effectiveAppsForHome, settings, selectedPackages, searchQuery]
   );
 
-  const unfilteredSelectionPartition = useMemo(
-    () => partitionSelectionApps(effectiveAppsForHome, settings, selectedPackages, ''),
-    [effectiveAppsForHome, settings, selectedPackages]
-  );
-
   const selectionPartition = useMemo(
-    () => partitionSelectionApps(effectiveAppsForHome, settings, selectedPackages, searchQuery),
-    [effectiveAppsForHome, settings, selectedPackages, searchQuery]
+    () => partitionSelectionApps(appsState, settings, selectedPackages, searchQuery),
+    [appsState, settings, selectedPackages, searchQuery]
   );
 
   const handleTabChange = (tab: TabRoute) => {
@@ -176,70 +146,66 @@ export function App() {
     setSettings((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleKillSingleApp = (app: InstalledApp): boolean => {
-    if (killInFlightRef.current) {
-      showToast('info', 'Another kill is already in progress');
-      return false;
-    }
-    killInFlightRef.current = true;
-    showToast('loading', 'Killing...');
-    killTimerRef.current = window.setTimeout(() => {
-      killInFlightRef.current = false;
-      killTimerRef.current = null;
-      const latest = settingsRef.current;
-      if (!latest.engineAccessGranted) {
-        showToast('error', 'Failed');
-        setInfoDialogOpen(true);
-        return;
-      }
+  const handleKillSingleApp = useCallback(
+    (app: InstalledApp) => {
+      showToast('loading', 'Killing...');
+      const timerId = window.setTimeout(() => {
+        killTimersRef.current.delete(timerId);
+        if (!settings.engineAccessGranted) {
+          showToast('error', 'Failed');
+          setInfoDialogOpen(true);
+          return;
+        }
 
-      if (latest.killLevel === 0) {
-        setSoftKilledTemp((prev) => {
-          const next = new Set(prev);
-          next.add(app.pkgName);
-          return next;
-        });
-      } else {
-        setAppsState((prev) =>
-          prev.map((item) =>
-            item.pkgName === app.pkgName ? { ...item, isRunning: false } : item
-          )
-        );
-      }
+        if (settings.killLevel === 0) {
+          setSoftKilledTemp((prev) => {
+            const next = new Set(prev);
+            next.add(app.pkgName);
+            return next;
+          });
+        } else {
+          setAppsState((prev) =>
+            prev.map((item) =>
+              item.pkgName === app.pkgName ? { ...item, isRunning: false } : item
+            )
+          );
+        }
 
-      showToast('success', `"${app.name}" is dead`);
-    }, 180);
-    return true;
-  };
+        showToast('success', `"${app.name}" is dead`);
+      }, 180);
+      killTimersRef.current.add(timerId);
+    },
+    [settings.engineAccessGranted, settings.killLevel, showToast]
+  );
 
-  const handleManualStopApp = (app: InstalledApp) => {
-    setAppsState((prev) =>
-      prev.map((item) =>
-        item.pkgName === app.pkgName ? { ...item, isRunning: false } : item
-      )
-    );
-    showToast('info', `"${app.name}" force stopped manually`);
-  };
+  const handleManualStop = useCallback(
+    (app: InstalledApp) => {
+      setAppsState((prev) =>
+        prev.map((item) =>
+          item.pkgName === app.pkgName ? { ...item, isRunning: false } : item
+        )
+      );
+      showToast('success', `"${app.name}" stopped manually`);
+    },
+    [showToast]
+  );
 
-  const handleKillAllApps = () => {
-    if (runningApps.length === 0 || killInFlightRef.current) return;
-    killInFlightRef.current = true;
+  const handleKillAllApps = useCallback(() => {
+    if (runningApps.length === 0) return;
     const targets = runningApps.map((a) => a.pkgName);
     const count = targets.length;
     showToast('loading', 'Killing...');
 
-    killTimerRef.current = window.setTimeout(() => {
-      killInFlightRef.current = false;
-      killTimerRef.current = null;
-      const latest = settingsRef.current;
-      if (!latest.engineAccessGranted) {
+    const timerId = window.setTimeout(() => {
+      killTimersRef.current.delete(timerId);
+      if (!settings.engineAccessGranted) {
         showToast('error', 'Failed');
         setInfoDialogOpen(true);
         return;
       }
 
       const targetSet = new Set(targets);
-      if (latest.killLevel === 0) {
+      if (settings.killLevel === 0) {
         setSoftKilledTemp((prev) => {
           const next = new Set(prev);
           for (const pkg of targets) next.add(pkg);
@@ -255,16 +221,17 @@ export function App() {
 
       showToast('success', count === 1 ? '1 app is dead' : `${count} apps are dead`);
     }, 240);
-  };
+    killTimersRef.current.add(timerId);
+  }, [runningApps, settings.engineAccessGranted, settings.killLevel, showToast]);
 
   const handleRefreshHome = () => {
-    // Soft-killed apps reappear on refresh; only reset demo catalog when truly no apps remain running
+    // Soft-killed apps reappear on refresh; if all apps are dead, allow resetting demo running state
     if (softKilledTemp.size > 0) {
       setSoftKilledTemp(new Set());
       showToast('info', 'Refreshed running apps');
       return;
     }
-    if (appsState.every((app) => !app.isRunning)) {
+    if (unfilteredRunningApps.length === 0) {
       setAppsState(DEFAULT_APPS_CATALOG.map((app) => ({ ...app })));
       showToast('info', 'Scanned running apps');
       return;
@@ -276,30 +243,38 @@ export function App() {
     showToast('info', 'App selection list refreshed');
   };
 
-  const handleAddToSelection = (app: InstalledApp) => {
-    setSelectedPackages((prev) =>
-      prev.includes(app.pkgName) ? prev : [...prev, app.pkgName]
-    );
-    showToast('info', `"${app.name}" added to selection list`);
-  };
+  const handleAddToSelection = useCallback(
+    (app: InstalledApp) => {
+      setSelectedPackages((prev) =>
+        prev.includes(app.pkgName) ? prev : [...prev, app.pkgName]
+      );
+      showToast('info', `"${app.name}" added to selection list`);
+    },
+    [showToast]
+  );
 
-  const handleRemoveFromSelection = (app: InstalledApp) => {
-    setSelectedPackages((prev) => prev.filter((pkg) => pkg !== app.pkgName));
-    showToast('info', `"${app.name}" removed from selection list`);
-  };
+  const handleRemoveFromSelection = useCallback(
+    (app: InstalledApp) => {
+      setSelectedPackages((prev) => prev.filter((pkg) => pkg !== app.pkgName));
+      showToast('info', `"${app.name}" removed from selection list`);
+    },
+    [showToast]
+  );
 
-  const handleCopyPkgName = async (pkgName: string) => {
-    if (!navigator.clipboard?.writeText) {
-      showToast('error', 'Clipboard unavailable in this browser context');
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(pkgName);
-      showToast('info', 'package name copied to clipboard');
-    } catch {
-      showToast('error', 'Could not copy package name');
-    }
-  };
+  const handleCopyPkgName = useCallback(
+    async (pkgName: string) => {
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error('Clipboard API unavailable');
+        }
+        await navigator.clipboard.writeText(pkgName);
+        showToast('info', 'package name copied to clipboard');
+      } catch {
+        showToast('error', 'Failed to copy package name');
+      }
+    },
+    [showToast]
+  );
 
   const handleExportBackup = () => {
     try {
@@ -313,7 +288,7 @@ export function App() {
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      URL.revokeObjectURL(url);
       showToast('success', 'Backup saved successfully');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -322,14 +297,6 @@ export function App() {
   };
 
   const handleImportBackupFile = async (file: File) => {
-    if (file.size > MAX_BACKUP_BYTES) {
-      setBackupPreviewState({
-        open: true,
-        preview: null,
-        error: 'The selected backup is too large.',
-      });
-      return;
-    }
     try {
       const text = await file.text();
       const preview = parseAndValidateBackup(text, file.name);
@@ -347,18 +314,16 @@ export function App() {
     setSettings((prev) => ({
       ...prev,
       ...preview.settings,
+      selectionMode: preview.selectionMode,
     }));
     setBackupPreviewState({ open: false, preview: null, error: null });
     showToast('success', 'Backup restored successfully');
   };
 
-  const unfilteredSelectionCount =
-    unfilteredSelectionPartition.selectedApps.length +
-    unfilteredSelectionPartition.unselectedApps.length;
-
   const showSearchInHeader =
     (activeTab === 'home' && unfilteredRunningApps.length > 0) ||
-    (activeTab === 'selection' && unfilteredSelectionCount > 0);
+    (activeTab === 'selection' &&
+      selectionPartition.selectedApps.length + selectionPartition.unselectedApps.length > 0);
 
   return (
     <div className="h-dvh md:h-auto md:min-h-screen flex flex-col bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 pb-14 md:pb-0">
@@ -366,11 +331,11 @@ export function App() {
 
       {/* Top App Bar matching KillMyApps #C2185B header */}
       <header className="sticky top-0 z-40 bg-[#C2185B] text-white shadow-sm shrink-0">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Brand Zone */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
-            <SnowLogoIcon className="w-7 h-7 sm:w-8 sm:h-8 text-white animate-kma-logo shrink-0" />
-            <h1 className="font-display text-base sm:text-xl font-bold italic tracking-tight whitespace-nowrap">
+          <div className="flex items-center gap-3 shrink-0">
+            <SnowLogoIcon className="w-8 h-8 text-white animate-kma-logo shrink-0" />
+            <h1 className="font-display text-xl font-bold italic tracking-tight whitespace-nowrap">
               Kill My Apps
             </h1>
           </div>
@@ -382,7 +347,6 @@ export function App() {
           >
             <button
               type="button"
-              aria-current={activeTab === 'selection' ? 'page' : undefined}
               onClick={() => handleTabChange('selection')}
               className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'selection'
@@ -394,7 +358,6 @@ export function App() {
             </button>
             <button
               type="button"
-              aria-current={activeTab === 'home' ? 'page' : undefined}
               onClick={() => handleTabChange('home')}
               className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'home'
@@ -406,7 +369,6 @@ export function App() {
             </button>
             <button
               type="button"
-              aria-current={activeTab === 'settings' ? 'page' : undefined}
               onClick={() => handleTabChange('settings')}
               className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'settings'
@@ -419,7 +381,7 @@ export function App() {
           </nav>
 
           {/* Right Header Slot: Search on Home/Selection, Donate on Settings */}
-          <div className="flex items-center shrink min-w-0">
+          <div className="flex items-center shrink-0">
             {activeTab === 'settings' ? (
               <a
                 href="https://nowpayments.io/donation/dedeadend/"
@@ -432,7 +394,7 @@ export function App() {
                 Donate
               </a>
             ) : showSearchInHeader ? (
-              <div className="flex items-center gap-1.5 sm:gap-2 h-9 md:h-10 w-full max-w-36 sm:max-w-56 sm:w-56 px-2.5 sm:px-3.5 rounded-full bg-[#2c2c2c]/80 focus-within:bg-[#2c2c2c] transition-colors">
+              <div className="flex items-center gap-2 h-9 md:h-10 w-36 sm:w-56 px-3.5 rounded-full bg-[#2c2c2c]/80 focus-within:bg-[#2c2c2c] transition-colors">
                 <Search className="w-4 h-4 text-white/85 shrink-0" aria-hidden="true" />
                 <input
                   type="search"
@@ -440,7 +402,7 @@ export function App() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search"
                   aria-label="Search apps"
-                  className="w-full min-w-0 bg-transparent text-sm text-white placeholder-white/75 focus:outline-none"
+                  className="w-full bg-transparent text-sm text-white placeholder-white/80 focus:outline-none"
                 />
                 {searchQuery && (
                   <button
@@ -471,7 +433,7 @@ export function App() {
             onKillApp={handleKillSingleApp}
             onKillAll={handleKillAllApps}
             onRefresh={handleRefreshHome}
-            onInspectApp={(app) => setInspectedPkgName(app.pkgName)}
+            onInspectApp={setInspectedApp}
             onCopyPkg={handleCopyPkgName}
             onOpenInfo={() => setInfoDialogOpen(true)}
           />
@@ -486,7 +448,7 @@ export function App() {
             onAdd={handleAddToSelection}
             onRemove={handleRemoveFromSelection}
             onRefresh={handleRefreshSelection}
-            onInspectApp={(app) => setInspectedPkgName(app.pkgName)}
+            onInspectApp={setInspectedApp}
             onCopyPkg={handleCopyPkgName}
           />
         )}
@@ -510,7 +472,6 @@ export function App() {
       >
         <button
           type="button"
-          aria-current={activeTab === 'selection' ? 'page' : undefined}
           onClick={() => handleTabChange('selection')}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
             activeTab === 'selection'
@@ -524,7 +485,6 @@ export function App() {
 
         <button
           type="button"
-          aria-current={activeTab === 'home' ? 'page' : undefined}
           onClick={() => handleTabChange('home')}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
             activeTab === 'home'
@@ -538,7 +498,6 @@ export function App() {
 
         <button
           type="button"
-          aria-current={activeTab === 'settings' ? 'page' : undefined}
           onClick={() => handleTabChange('settings')}
           className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
             activeTab === 'settings'
@@ -566,9 +525,9 @@ export function App() {
         app={inspectedApp}
         killLevel={settings.killLevel}
         engineAccessGranted={settings.engineAccessGranted}
-        onClose={() => setInspectedPkgName(null)}
+        onClose={() => setInspectedApp(null)}
         onForceStop={handleKillSingleApp}
-        onManualStop={handleManualStopApp}
+        onManualStop={handleManualStop}
         onCopyPkg={handleCopyPkgName}
       />
     </div>

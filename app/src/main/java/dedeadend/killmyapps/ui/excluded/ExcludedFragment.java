@@ -62,7 +62,7 @@ public class ExcludedFragment extends Fragment implements ExcludedRecyclerViewAd
         super.onViewCreated(view, savedInstanceState);
         binding.excludedRecyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.excludedRecyclerView.setHasFixedSize(true);
-        binding.excludedRecyclerView.setItemViewCacheSize(12);
+        binding.excludedRecyclerView.setItemViewCacheSize(20);
         binding.excludedRecyclerView.setItemAnimator(null);
 
         adapter = new ExcludedRecyclerViewAdapter(this);

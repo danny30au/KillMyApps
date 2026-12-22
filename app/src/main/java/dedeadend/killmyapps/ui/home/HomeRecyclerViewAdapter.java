@@ -22,6 +22,7 @@ import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.R;
 import dedeadend.killmyapps.model.AppInfo;
 import dedeadend.killmyapps.util.AppAdapterHelper;
+import dedeadend.killmyapps.util.AppListHelper;
 import dedeadend.killmyapps.util.KillCommandHelper;
 
 public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerViewAdapter.ViewHolder> {
@@ -34,6 +35,7 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
 
     private final AppAdapterHelper.DisplayPrefs prefs = new AppAdapterHelper.DisplayPrefs();
     private final Drawable iconPause;
+    private int diffGeneration;
 
     public HomeRecyclerViewAdapter(OnItemClickListener listener) {
         this.listener = listener;
@@ -83,6 +85,7 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
         }
 
         if (displayList.isEmpty()) {
+            diffGeneration++;
             if (!filtered.isEmpty()) {
                 displayList.addAll(filtered);
                 notifyItemRangeInserted(0, displayList.size());
@@ -90,46 +93,57 @@ public class HomeRecyclerViewAdapter extends RecyclerView.Adapter<HomeRecyclerVi
             return;
         }
         if (filtered.isEmpty()) {
+            diffGeneration++;
             int oldSize = displayList.size();
             displayList.clear();
             notifyItemRangeRemoved(0, oldSize);
             return;
         }
 
-        DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
-            @Override
-            public int getOldListSize() {
-                return displayList.size();
-            }
+        final int generation = ++diffGeneration;
+        final List<AppInfo> oldSnapshot = new ArrayList<>(displayList);
+        final List<AppInfo> newSnapshot = filtered;
 
-            @Override
-            public int getNewListSize() {
-                return filtered.size();
-            }
+        App.executorService.execute(() -> {
+            DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+                @Override
+                public int getOldListSize() {
+                    return oldSnapshot.size();
+                }
 
-            @Override
-            public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
-                return displayList.get(oldItemPosition).getPkgName()
-                        .equals(filtered.get(newItemPosition).getPkgName());
-            }
+                @Override
+                public int getNewListSize() {
+                    return newSnapshot.size();
+                }
 
-            @Override
-            public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-                AppInfo oldItem = displayList.get(oldItemPosition);
-                AppInfo newItem = filtered.get(newItemPosition);
-                return oldItem.getName().equals(newItem.getName())
-                        && oldItem.getIcon() == newItem.getIcon();
-            }
+                @Override
+                public boolean areItemsTheSame(int oldItemPosition, int newItemPosition) {
+                    return oldSnapshot.get(oldItemPosition).getPkgName()
+                            .equals(newSnapshot.get(newItemPosition).getPkgName());
+                }
+
+                @Override
+                public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
+                    AppInfo oldItem = oldSnapshot.get(oldItemPosition);
+                    AppInfo newItem = newSnapshot.get(newItemPosition);
+                    return oldItem.getName().equals(newItem.getName())
+                            && AppListHelper.hasSameIcon(oldItem.getIcon(), newItem.getIcon());
+                }
+            });
+
+            App.handler.post(() -> {
+                if (generation != diffGeneration) return;
+                displayList.clear();
+                displayList.addAll(newSnapshot);
+                diffResult.dispatchUpdatesTo(this);
+            });
         });
-
-        displayList.clear();
-        displayList.addAll(filtered);
-        diffResult.dispatchUpdatesTo(this);
     }
 
     public void itemKilled(String pkgName) {
         AppInfo removed = appMap.remove(pkgName);
         if (removed == null) return;
+        diffGeneration++;
         fullList.remove(removed);
         int displayIndex = -1;
         for (int i = 0, size = displayList.size(); i < size; i++) {

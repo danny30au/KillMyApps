@@ -5,6 +5,10 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.provider.AlarmClock;
 import android.provider.Settings;
@@ -26,13 +30,34 @@ import dedeadend.killmyapps.model.PKGName;
 
 public class AppListHelper {
 
-    private static final int ICON_CACHE_SIZE = 350;
-    private static final LruCache<String, Drawable.ConstantState> ICON_CACHE = new LruCache<>(ICON_CACHE_SIZE);
+    private static final int ICON_SIZE_DP = 50;
+    private static final int ICON_CACHE_MAX_KB = Math.min(
+            16 * 1024,
+            Math.max(4 * 1024, (int) (Runtime.getRuntime().maxMemory() / 1024L / 8L))
+    );
+    private static final LruCache<String, Bitmap> ICON_CACHE = new LruCache<String, Bitmap>(ICON_CACHE_MAX_KB) {
+        @Override
+        protected int sizeOf(String key, Bitmap value) {
+            return Math.max(1, value.getByteCount() / 1024);
+        }
+    };
+    private static volatile int lastIconSizePx;
     private static final ConcurrentHashMap<String, String> LABEL_CACHE = new ConcurrentHashMap<>();
 
     public static void clearCaches() {
         ICON_CACHE.evictAll();
         LABEL_CACHE.clear();
+    }
+
+    /** Compares two drawables by reference or backing Bitmap so cached BitmapDrawable wrappers match. */
+    public static boolean hasSameIcon(Drawable a, Drawable b) {
+        if (a == b) return true;
+        if (a instanceof BitmapDrawable && b instanceof BitmapDrawable) {
+            Bitmap ba = ((BitmapDrawable) a).getBitmap();
+            Bitmap bb = ((BitmapDrawable) b).getBitmap();
+            return ba != null && ba == bb;
+        }
+        return false;
     }
 
     public static List<AppInfo> getAppsList(Context context, boolean forceHideKillMyApps) {
@@ -162,7 +187,12 @@ public class AppListHelper {
 
     private static List<AppInfo> buildAppInfoList(Context context, List<ApplicationInfo> applications) {
         PackageManager pm = context.getPackageManager();
-        android.content.res.Resources res = context.getResources();
+        Resources res = context.getResources();
+        int iconSizePx = Math.max(1, Math.round(ICON_SIZE_DP * res.getDisplayMetrics().density));
+        if (lastIconSizePx != iconSizePx) {
+            ICON_CACHE.evictAll();
+            lastIconSizePx = iconSizePx;
+        }
         List<AppInfo> appsList = new ArrayList<>(applications.size());
 
         for (ApplicationInfo app : applications) {
@@ -175,23 +205,62 @@ public class AppListHelper {
                 LABEL_CACHE.put(pkg, label);
             }
 
-            Drawable icon = null;
-            Drawable.ConstantState state = ICON_CACHE.get(pkg);
-            if (state != null) {
-                icon = state.newDrawable(res);
+            Drawable icon;
+            Bitmap cachedBitmap = ICON_CACHE.get(pkg);
+            if (cachedBitmap != null && !cachedBitmap.isRecycled()) {
+                icon = new BitmapDrawable(res, cachedBitmap);
             } else {
-                icon = app.loadIcon(pm);
-                if (icon != null) {
-                    Drawable.ConstantState newState = icon.getConstantState();
-                    if (newState != null) {
-                        ICON_CACHE.put(pkg, newState);
-                    }
+                Drawable loadedIcon = app.loadIcon(pm);
+                Bitmap scaled = toScaledBitmap(loadedIcon, iconSizePx);
+                if (scaled != null) {
+                    ICON_CACHE.put(pkg, scaled);
+                    icon = new BitmapDrawable(res, scaled);
+                } else {
+                    icon = loadedIcon;
                 }
             }
 
             appsList.add(new AppInfo(label, pkg, icon));
         }
         return appsList;
+    }
+
+    private static Bitmap toScaledBitmap(Drawable drawable, int sizePx) {
+        if (drawable == null || sizePx <= 0) return null;
+        if (drawable instanceof BitmapDrawable) {
+            Bitmap src = ((BitmapDrawable) drawable).getBitmap();
+            if (src != null
+                    && !src.isRecycled()
+                    && src.getConfig() != Bitmap.Config.HARDWARE
+                    && src.getWidth() == sizePx
+                    && src.getHeight() == sizePx) {
+                return src;
+            }
+        }
+        try {
+            int intrinsicW = drawable.getIntrinsicWidth();
+            int intrinsicH = drawable.getIntrinsicHeight();
+            int left = 0;
+            int top = 0;
+            int right = sizePx;
+            int bottom = sizePx;
+            if (intrinsicW > 0 && intrinsicH > 0 && intrinsicW != intrinsicH) {
+                float scale = Math.min((float) sizePx / intrinsicW, (float) sizePx / intrinsicH);
+                int drawW = Math.max(1, Math.round(intrinsicW * scale));
+                int drawH = Math.max(1, Math.round(intrinsicH * scale));
+                left = (sizePx - drawW) / 2;
+                top = (sizePx - drawH) / 2;
+                right = left + drawW;
+                bottom = top + drawH;
+            }
+            Bitmap bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            drawable.setBounds(left, top, right, bottom);
+            drawable.draw(canvas);
+            return bitmap;
+        } catch (OutOfMemoryError | RuntimeException ignored) {
+            return null;
+        }
     }
 
     public static String getLauncherPkgName(Context context) {

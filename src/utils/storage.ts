@@ -1,6 +1,5 @@
-import { DEFAULT_APPS_CATALOG, DEFAULT_SELECTED_PACKAGES } from '../data/appsCatalog.ts';
-import { DEFAULT_SETTINGS, type AppSettings, type InstalledApp } from '../types.ts';
-import { isSafePackageName } from './killCommands.ts';
+import { DEFAULT_APPS_CATALOG, DEFAULT_SELECTED_PACKAGES } from '../data/appsCatalog';
+import { DEFAULT_SETTINGS, type AppSettings, type InstalledApp } from '../types';
 
 const SETTINGS_KEY = 'killmyapps_settings_v1';
 const SELECTED_PKGS_KEY = 'killmyapps_selected_packages_v1';
@@ -10,36 +9,29 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function readIntEnum<T extends number>(
-  source: Record<string, unknown>,
-  key: keyof AppSettings,
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function asEnum<T extends number>(
+  value: unknown,
   allowed: readonly T[],
   fallback: T
 ): T {
-  const val = source[key];
-  return typeof val === 'number' && allowed.includes(val as T) ? (val as T) : fallback;
+  return typeof value === 'number' && allowed.includes(value as T)
+    ? (value as T)
+    : fallback;
 }
 
-function readIntRange(
-  source: Record<string, unknown>,
-  key: keyof AppSettings,
+function asIntInRange(
+  value: unknown,
   min: number,
   max: number,
   fallback: number
 ): number {
-  const val = source[key];
-  return typeof val === 'number' && Number.isInteger(val) && val >= min && val <= max
-    ? val
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+    ? value
     : fallback;
-}
-
-function readBool(
-  source: Record<string, unknown>,
-  key: keyof AppSettings,
-  fallback: boolean
-): boolean {
-  const val = source[key];
-  return typeof val === 'boolean' ? val : fallback;
 }
 
 export function loadSettings(): AppSettings {
@@ -48,72 +40,75 @@ export function loadSettings(): AppSettings {
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed: unknown = JSON.parse(raw);
     if (!isPlainObject(parsed)) return { ...DEFAULT_SETTINGS };
+
+    const rawKillerMode = parsed.killerMode === 0 ? 1 : parsed.killerMode;
+
     return {
-      themeMode: readIntEnum(parsed, 'themeMode', [0, 1, 2], DEFAULT_SETTINGS.themeMode),
-      killerMode: readIntEnum(parsed, 'killerMode', [1, 2, 3], DEFAULT_SETTINGS.killerMode),
-      killLevel: readIntEnum(parsed, 'killLevel', [0, 1, 2], DEFAULT_SETTINGS.killLevel),
-      listMode: readIntEnum(parsed, 'listMode', [0, 1, 2], DEFAULT_SETTINGS.listMode),
-      selectionMode: readIntEnum(parsed, 'selectionMode', [0, 1], DEFAULT_SETTINGS.selectionMode),
-      hideKillMyApps: readBool(parsed, 'hideKillMyApps', DEFAULT_SETTINGS.hideKillMyApps),
-      hideDefaultLauncher: readBool(
-        parsed,
-        'hideDefaultLauncher',
+      themeMode: asEnum(parsed.themeMode, [0, 1, 2] as const, DEFAULT_SETTINGS.themeMode),
+      killerMode: asEnum(rawKillerMode, [1, 2, 3] as const, DEFAULT_SETTINGS.killerMode),
+      killLevel: asEnum(parsed.killLevel, [0, 1, 2] as const, DEFAULT_SETTINGS.killLevel),
+      listMode: asEnum(parsed.listMode, [0, 1, 2] as const, DEFAULT_SETTINGS.listMode),
+      selectionMode: asEnum(
+        parsed.selectionMode,
+        [0, 1] as const,
+        DEFAULT_SETTINGS.selectionMode
+      ),
+      hideKillMyApps: asBoolean(parsed.hideKillMyApps, DEFAULT_SETTINGS.hideKillMyApps),
+      hideDefaultLauncher: asBoolean(
+        parsed.hideDefaultLauncher,
         DEFAULT_SETTINGS.hideDefaultLauncher
       ),
-      hideDefaultAlarm: readBool(parsed, 'hideDefaultAlarm', DEFAULT_SETTINGS.hideDefaultAlarm),
-      hideDefaultKeyboard: readBool(
-        parsed,
-        'hideDefaultKeyboard',
+      hideDefaultAlarm: asBoolean(
+        parsed.hideDefaultAlarm,
+        DEFAULT_SETTINGS.hideDefaultAlarm
+      ),
+      hideDefaultKeyboard: asBoolean(
+        parsed.hideDefaultKeyboard,
         DEFAULT_SETTINGS.hideDefaultKeyboard
       ),
-      hideDefaultDialer: readBool(parsed, 'hideDefaultDialer', DEFAULT_SETTINGS.hideDefaultDialer),
-      hideDefaultSMS: readBool(parsed, 'hideDefaultSMS', DEFAULT_SETTINGS.hideDefaultSMS),
-      hideCriticalSystemApps: readBool(
-        parsed,
-        'hideCriticalSystemApps',
+      hideDefaultDialer: asBoolean(
+        parsed.hideDefaultDialer,
+        DEFAULT_SETTINGS.hideDefaultDialer
+      ),
+      hideDefaultSMS: asBoolean(parsed.hideDefaultSMS, DEFAULT_SETTINGS.hideDefaultSMS),
+      hideCriticalSystemApps: asBoolean(
+        parsed.hideCriticalSystemApps,
         DEFAULT_SETTINGS.hideCriticalSystemApps
       ),
-      showPkgName: readBool(parsed, 'showPkgName', DEFAULT_SETTINGS.showPkgName),
-      clickToAppInfo: readBool(parsed, 'clickToAppInfo', DEFAULT_SETTINGS.clickToAppInfo),
-      longClickToMenu: readBool(parsed, 'longClickToMenu', DEFAULT_SETTINGS.longClickToMenu),
-      showScrollAnimation: readBool(
-        parsed,
-        'showScrollAnimation',
+      showPkgName: asBoolean(parsed.showPkgName, DEFAULT_SETTINGS.showPkgName),
+      clickToAppInfo: asBoolean(parsed.clickToAppInfo, DEFAULT_SETTINGS.clickToAppInfo),
+      longClickToMenu: asBoolean(parsed.longClickToMenu, DEFAULT_SETTINGS.longClickToMenu),
+      showScrollAnimation: asBoolean(
+        parsed.showScrollAnimation,
         DEFAULT_SETTINGS.showScrollAnimation
       ),
-      screenOffAutoKill: readBool(
-        parsed,
-        'screenOffAutoKill',
+      screenOffAutoKill: asBoolean(
+        parsed.screenOffAutoKill,
         DEFAULT_SETTINGS.screenOffAutoKill
       ),
-      screenOffAutoKillDelay: readIntRange(
-        parsed,
-        'screenOffAutoKillDelay',
+      screenOffAutoKillDelay: asIntInRange(
+        parsed.screenOffAutoKillDelay,
         0,
         15,
         DEFAULT_SETTINGS.screenOffAutoKillDelay
       ),
-      scheduledAutoKill: readBool(
-        parsed,
-        'scheduledAutoKill',
+      scheduledAutoKill: asBoolean(
+        parsed.scheduledAutoKill,
         DEFAULT_SETTINGS.scheduledAutoKill
       ),
-      scheduledAutoKillHour: readIntRange(
-        parsed,
-        'scheduledAutoKillHour',
+      scheduledAutoKillHour: asIntInRange(
+        parsed.scheduledAutoKillHour,
         0,
         23,
         DEFAULT_SETTINGS.scheduledAutoKillHour
       ),
-      scheduledAutoKillMinute: readIntEnum(
-        parsed,
-        'scheduledAutoKillMinute',
-        [0, 30],
+      scheduledAutoKillMinute: asEnum(
+        parsed.scheduledAutoKillMinute,
+        [0, 30] as const,
         DEFAULT_SETTINGS.scheduledAutoKillMinute
       ),
-      engineAccessGranted: readBool(
-        parsed,
-        'engineAccessGranted',
+      engineAccessGranted: asBoolean(
+        parsed.engineAccessGranted,
         DEFAULT_SETTINGS.engineAccessGranted
       ),
     };
@@ -134,19 +129,11 @@ export function loadSelectedPackages(): string[] {
   try {
     const raw = localStorage.getItem(SELECTED_PKGS_KEY);
     if (!raw) return [...DEFAULT_SELECTED_PACKAGES];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [...DEFAULT_SELECTED_PACKAGES];
-    const unique = new Set<string>();
-    for (const item of parsed) {
-      if (typeof item !== 'string') continue;
-      const trimmed = item.trim();
-      if (isSafePackageName(trimmed)) {
-        unique.add(trimmed);
-      }
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+      return parsed;
     }
-    return unique.size > 0 || parsed.length === 0
-      ? Array.from(unique)
-      : [...DEFAULT_SELECTED_PACKAGES];
+    return [...DEFAULT_SELECTED_PACKAGES];
   } catch {
     return [...DEFAULT_SELECTED_PACKAGES];
   }
@@ -168,7 +155,10 @@ export function loadAppsState(): InstalledApp[] {
     if (!isPlainObject(parsed)) return DEFAULT_APPS_CATALOG.map((app) => ({ ...app }));
     return DEFAULT_APPS_CATALOG.map((app) => ({
       ...app,
-      isRunning: typeof parsed[app.pkgName] === 'boolean' ? (parsed[app.pkgName] as boolean) : app.isRunning,
+      isRunning:
+        typeof parsed[app.pkgName] === 'boolean'
+          ? (parsed[app.pkgName] as boolean)
+          : app.isRunning,
     }));
   } catch {
     return DEFAULT_APPS_CATALOG.map((app) => ({ ...app }));

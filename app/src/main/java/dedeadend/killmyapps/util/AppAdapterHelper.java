@@ -36,13 +36,13 @@ public final class AppAdapterHelper {
                 appInfoEnabled = true;
                 longClickEnabled = true;
                 showPackageNameEnabled = true;
-                scrollAnimationEnabled = true;
+                scrollAnimationEnabled = false;
                 return prevShowPkg != showPackageNameEnabled;
             }
             appInfoEnabled = App.settings.getBoolean(App.CLICK_TO_APP_INFO, true);
             longClickEnabled = App.settings.getBoolean(App.LONG_CLICK_TO_MENU, true);
             showPackageNameEnabled = App.settings.getBoolean(App.SHOW_PKG_NAME, true);
-            scrollAnimationEnabled = App.settings.getBoolean(App.SHOW_SCROLL_ANIMATION, true);
+            scrollAnimationEnabled = App.settings.getBoolean(App.SHOW_SCROLL_ANIMATION, false);
             return prevShowPkg != showPackageNameEnabled;
         }
     }

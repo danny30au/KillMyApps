@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Info, RefreshCw, Terminal } from 'lucide-react';
 import type { AppSettings, InstalledApp } from '../types';
 import { buildBatchScript } from '../utils/killCommands';
@@ -47,23 +47,14 @@ export function HomeView({
   const isAllDead = totalUnfilteredCount === 0;
   const isSearchEmpty = totalUnfilteredCount > 0 && apps.length === 0;
 
-  const batchPreview = showScriptPreview
-    ? buildBatchScript(
-        apps.map((a) => a.pkgName),
-        settings.killLevel,
-        false
-      )
-    : null;
-
-  const previewText = batchPreview
-    ? batchPreview.script
-      ? batchPreview.killSelf
-        ? `${batchPreview.script}# Note: KillMyApps also terminates itself via Killer.selfDestruct().`
-        : batchPreview.script
-      : batchPreview.killSelf
-      ? '# KillMyApps will terminate itself via Killer.selfDestruct().'
-      : '# No target packages in the current list.'
-    : '';
+  const batchPreview = useMemo(() => {
+    if (!showScriptPreview) return null;
+    return buildBatchScript(
+      apps.map((a) => a.pkgName),
+      settings.killLevel,
+      false
+    );
+  }, [apps, settings.killLevel, showScriptPreview]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -117,19 +108,20 @@ export function HomeView({
             {KILL_LEVEL_LABELS[settings.killLevel]})
           </div>
           <pre className="rounded-xl bg-slate-900 text-slate-100 p-3 text-[11px] font-mono overflow-x-auto max-h-40 leading-relaxed">
-            {previewText}
+            {batchPreview?.script || '# No target packages in the current list.'}
           </pre>
         </div>
       )}
 
       {/* Main list / Empty state */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-y-contain">
         {isAllDead ? (
           <div className="flex flex-col items-center justify-center min-h-[380px] px-6 py-12 text-center">
             {!imgFailed ? (
               <img
                 src="/luffy.png"
                 alt="All apps stopped illustration"
+                referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
                 className="w-32 h-32 object-contain mb-4 select-none"
               />
@@ -163,7 +155,7 @@ export function HomeView({
             </p>
           </div>
         ) : (
-          <div>
+          <div className="divide-y divide-slate-100 dark:divide-zinc-800/80">
             {apps.map((app, index) => (
               <AppRow
                 key={app.pkgName}

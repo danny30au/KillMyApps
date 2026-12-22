@@ -54,4 +54,9 @@ public class KillAppsWidgetProvider extends BaseWidgetProvider {
     protected int getFailureIconViewId() {
         return R.id.widget_icon_fail;
     }
+
+    @Override
+    protected int getProgressViewId() {
+        return R.id.widget_progress;
+    }
 }

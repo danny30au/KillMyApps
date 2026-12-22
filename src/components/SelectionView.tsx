@@ -54,7 +54,7 @@ export function SelectionView({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-y-contain">
         {totalCount === 0 ? (
           <div className="flex flex-col items-center justify-center min-h-[300px] px-6 py-12 text-center">
             <p className="text-base font-bold text-slate-800 dark:text-zinc-200">

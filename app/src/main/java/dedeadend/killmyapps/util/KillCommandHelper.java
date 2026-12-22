@@ -5,7 +5,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import dedeadend.killmyapps.App;
 
@@ -17,7 +16,6 @@ public final class KillCommandHelper {
 
     public static final String CMD_SLEEP = "cmd input keyevent 223 2>/dev/null || input keyevent 223";
     private static final int DRAIN_BUFFER_SIZE = 2048;
-    private static final long EXECUTE_TIMEOUT_SECONDS = 30L;
     private static final long FNV1A_64_OFFSET = 0xcbf29ce484222325L;
     private static final long FNV1A_64_PRIME = 0x100000001b3L;
 
@@ -100,7 +98,7 @@ public final class KillCommandHelper {
             return new BatchScript(script, false, 0);
         }
 
-        int estimatedPerPkg = (level == 2) ? 200 : (level == 0 ? 84 : 52);
+        int estimatedPerPkg = (level == 2) ? 132 : (level == 0 ? 84 : 52);
         StringBuilder sb = new StringBuilder(packages.size() * estimatedPerPkg + 48);
         sb.append("status=0\n");
         boolean killSelf = false;
@@ -131,10 +129,7 @@ public final class KillCommandHelper {
         if (packages == null || runner == null) return -1;
         BatchScript batch = buildBatchScript(packages, level, includeSleep);
         if ((batch.targetCount == 0 && !includeSleep) || batch.script.isEmpty()) {
-            if (batch.killSelf) {
-                return 1;
-            }
-            return packages.isEmpty() ? 0 : -1;
+            return batch.killSelf ? 1 : 0;
         }
         int exitCode = runner.run(batch.script);
         if (exitCode != 0) return -1;
@@ -154,11 +149,9 @@ public final class KillCommandHelper {
 
             case 2:
                 sb.append("cmd activity force-stop ").append(pkgName).append(" || status=1\n");
-                sb.append("(s=0; trap '[ \"$s\" = 1 ] && cmd package unsuspend ").append(pkgName)
-                        .append(" 2>/dev/null || true' EXIT TERM INT HUP; ")
-                        .append("if cmd package suspend ").append(pkgName)
-                        .append(" 2>/dev/null; then s=1; cmd package unsuspend ").append(pkgName)
-                        .append(" 2>/dev/null && s=0; fi) || true\n");
+                sb.append("(cmd package suspend ").append(pkgName)
+                        .append(" 2>/dev/null && cmd package unsuspend ").append(pkgName)
+                        .append(" 2>/dev/null) || true\n");
                 break;
 
             case 1:
@@ -169,64 +162,41 @@ public final class KillCommandHelper {
     }
 
     /**
-     * Drains stdout/stderr concurrently while writing the script to stdin to prevent
-     * AB-BA pipe deadlocks, enforces an execution timeout, and closes all streams.
+     * Writes the entire script in a single UTF-8 buffer, drains output streams to prevent
+     * pipe buffer deadlocks or SIGPIPE, and waits for completion.
      */
     public static int executeProcess(Process process, String script, boolean errorStreamRedirected)
             throws IOException, InterruptedException {
-        final InputStream stdout = process.getInputStream();
-        final InputStream stderr = errorStreamRedirected ? null : process.getErrorStream();
-        Thread outDrainer = new Thread(() -> drainQuietly(stdout), "kma-out-drain");
-        outDrainer.setDaemon(true);
-        outDrainer.start();
-
-        Thread errDrainer = null;
-        if (stderr != null) {
-            errDrainer = new Thread(() -> drainQuietly(stderr), "kma-err-drain");
-            errDrainer.setDaemon(true);
-            errDrainer.start();
-        }
-
         try {
+            Thread outDrainer = new Thread(() -> drainQuietly(process.getInputStream()), "kma-out-drain");
+            outDrainer.setDaemon(true);
+            outDrainer.start();
+
+            Thread errDrainer = null;
+            if (!errorStreamRedirected) {
+                errDrainer = new Thread(() -> drainQuietly(process.getErrorStream()), "kma-err-drain");
+                errDrainer.setDaemon(true);
+                errDrainer.start();
+            }
+
             try (OutputStream os = process.getOutputStream()) {
                 if (!errorStreamRedirected) {
                     os.write("exec 2>&1\n".getBytes(StandardCharsets.UTF_8));
                 }
                 os.write(script.getBytes(StandardCharsets.UTF_8));
                 os.flush();
-            } catch (IOException e) {
-                // Child shell may have exited early (e.g., su denied); wait for real exit code below.
-                LogHelper.create(LogHelper.TAG_SU, e.getMessage());
             }
 
-            boolean finished = process.waitFor(EXECUTE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (!finished) {
-                process.destroyForcibly();
-                return -1;
-            }
-            outDrainer.join(2000L);
+            outDrainer.join();
             if (errDrainer != null) {
                 errDrainer.join(2000L);
             }
-            return process.exitValue();
+
+            return process.waitFor();
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly();
             }
-            closeQuietly(stdout);
-            closeQuietly(stderr);
-            outDrainer.interrupt();
-            if (errDrainer != null) {
-                errDrainer.interrupt();
-            }
-        }
-    }
-
-    private static void closeQuietly(InputStream is) {
-        if (is == null) return;
-        try {
-            is.close();
-        } catch (IOException ignored) {
         }
     }
 
@@ -240,7 +210,10 @@ public final class KillCommandHelper {
             }
         } catch (IOException ignored) {
         } finally {
-            closeQuietly(is);
+            try {
+                is.close();
+            } catch (IOException ignored) {
+            }
         }
     }
 }

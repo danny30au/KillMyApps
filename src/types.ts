@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showPkgName: true,
   clickToAppInfo: true,
   longClickToMenu: true,
-  showScrollAnimation: true,
+  showScrollAnimation: false,
   screenOffAutoKill: false,
   screenOffAutoKillDelay: 0,
   scheduledAutoKill: false,

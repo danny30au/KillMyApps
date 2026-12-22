@@ -105,7 +105,7 @@ export function SettingsView({
     settings.scheduledAutoKillHour * 2 + (settings.scheduledAutoKillMinute >= 30 ? 1 : 0);
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+    <div className="flex-1 overflow-y-auto overscroll-y-contain p-4 sm:p-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <SectionCard title="Application Theme">
           <div className="divide-y divide-slate-100 dark:divide-zinc-800/70">

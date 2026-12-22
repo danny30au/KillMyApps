@@ -28,13 +28,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
 
 import dedeadend.killmyapps.App;
 import dedeadend.killmyapps.data.excludedPkgDao;
 import dedeadend.killmyapps.model.PKGName;
-import dedeadend.killmyapps.widget.BaseWidgetProvider;
 
 public class BackupManager {
 
@@ -60,7 +57,7 @@ public class BackupManager {
         if (jsonBytes.length > MAX_BACKUP_BYTES)
             throw new BackupException("The backup is too large.");
 
-        OutputStream outputStream = context.getContentResolver().openOutputStream(destination, "wt");
+        OutputStream outputStream = context.getContentResolver().openOutputStream(destination, "w");
         if (outputStream == null)
             throw new IOException("Android could not open the selected destination file.");
 
@@ -112,6 +109,9 @@ public class BackupManager {
         if (App.database == null || App.settings == null)
             throw new BackupException("The app database or settings are not initialized.");
 
+        excludedPkgDao dao = App.database.excludedPkgDao();
+        List<PKGName> previousPackages = dao.getAll();
+        Map<String, ?> previousSettings = App.settings.getAll();
         List<PKGName> newPackages = new ArrayList<>(backup.packages.size());
         for (String packageName : backup.packages) {
             PKGName item = new PKGName();
@@ -119,65 +119,36 @@ public class BackupManager {
             newPackages.add(item);
         }
 
-        Map<String, ?> previousSettings = App.settings.getAll();
+        try {
+            replacePackages(previousPackages, newPackages);
+        } catch (RuntimeException e) {
+            throw new BackupException("Could not restore the app selection. Existing data was kept.", e);
+        }
+
         List<String> updatedKeys = new ArrayList<>(backup.settings.keySet());
         updatedKeys.add(App.SELECTION_MODE);
 
-        runOnDbExecutor(() -> {
-            excludedPkgDao dao = App.database.excludedPkgDao();
-            List<PKGName> previousPackages = dao.getAll();
+        try {
+            SharedPreferences.Editor editor = App.settings.edit();
+            for (Map.Entry<String, Object> entry : backup.settings.entrySet())
+                putPreferenceValue(editor, entry.getKey(), entry.getValue());
+            editor.putInt(App.SELECTION_MODE, backup.selectionMode);
 
-            try {
-                replacePackages(newPackages);
-            } catch (RuntimeException e) {
-                throw new BackupException("Could not restore the app selection. Existing data was kept.", e);
-            }
-
-            try {
-                SharedPreferences.Editor editor = App.settings.edit();
-                for (Map.Entry<String, Object> entry : backup.settings.entrySet())
-                    putPreferenceValue(editor, entry.getKey(), entry.getValue());
-                editor.putInt(App.SELECTION_MODE, backup.selectionMode);
-
-                if (!editor.commit())
-                    throw rollbackRestore(previousPackages, previousSettings, updatedKeys, null);
-            } catch (BackupException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                throw rollbackRestore(previousPackages, previousSettings, updatedKeys, e);
-            }
-            return null;
-        });
+            if (!editor.commit())
+                throw rollbackRestore(newPackages, previousPackages, previousSettings, updatedKeys, null);
+        } catch (BackupException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw rollbackRestore(newPackages, previousPackages, previousSettings, updatedKeys, e);
+        }
 
         App.handler.post(() -> {
             App.setAppThemeMode();
-            App.initAutoKillServicesAfterRestore();
-            BaseWidgetProvider.refreshAllMultiWidgets(context);
+            App.initAutoKillServices();
         });
     }
 
-    private static <T> T runOnDbExecutor(Callable<T> task) throws BackupException {
-        if (App.dbExecutorService == null) {
-            throw new BackupException("The app database executor is not initialized.");
-        }
-        try {
-            return App.dbExecutorService.submit(task).get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new BackupException("Backup operation was interrupted.", e);
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof BackupException) {
-                throw (BackupException) cause;
-            }
-            if (cause instanceof RuntimeException) {
-                throw (RuntimeException) cause;
-            }
-            throw new BackupException("Database operation failed.", cause);
-        }
-    }
-
-    private static void replacePackages(List<PKGName> newPackages) {
+    private static void replacePackages(List<PKGName> currentPackages, List<PKGName> newPackages) {
         App.database.runInTransaction(() -> {
             excludedPkgDao dao = App.database.excludedPkgDao();
             dao.deleteAll();
@@ -187,12 +158,13 @@ public class BackupManager {
         });
     }
 
-    private static BackupException rollbackRestore(List<PKGName> previousPackages,
+    private static BackupException rollbackRestore(List<PKGName> appliedPackages,
+                                                   List<PKGName> previousPackages,
                                                    Map<String, ?> previousSettings,
                                                    List<String> updatedKeys,
                                                    RuntimeException cause) {
         boolean settingsRestored = restorePreviousSettings(previousSettings, updatedKeys);
-        boolean packagesRestored = restorePackages(previousPackages);
+        boolean packagesRestored = restorePackages(appliedPackages, previousPackages);
 
         String message = settingsRestored && packagesRestored
                 ? "Could not save backup settings. Previous data was restored."
@@ -220,9 +192,10 @@ public class BackupManager {
         }
     }
 
-    private static boolean restorePackages(List<PKGName> previousPackages) {
+    private static boolean restorePackages(List<PKGName> appliedPackages,
+                                           List<PKGName> previousPackages) {
         try {
-            replacePackages(previousPackages);
+            replacePackages(appliedPackages, previousPackages);
             return true;
         } catch (RuntimeException e) {
             return false;
@@ -295,7 +268,7 @@ public class BackupManager {
         settings.put("showPkgName", prefs.getBoolean(App.SHOW_PKG_NAME, true));
         settings.put("clickToAppInfo", prefs.getBoolean(App.CLICK_TO_APP_INFO, true));
         settings.put("longClickToMenu", prefs.getBoolean(App.LONG_CLICK_TO_MENU, true));
-        settings.put("showScrollAnimation", prefs.getBoolean(App.SHOW_SCROLL_ANIMATION, true));
+        settings.put("showScrollAnimation", prefs.getBoolean(App.SHOW_SCROLL_ANIMATION, false));
 
         settings.put("screenOffAutoKill", prefs.getBoolean(App.SCREEN_OFF_AUTO_KILL, false));
         settings.put("screenOffAutoKillDelay", prefs.getInt(App.SCREEN_OFF_AUTO_KILL_DELAY, 0));
@@ -320,9 +293,7 @@ public class BackupManager {
             String createdAt = readRequiredString(root, "createdAt");
             if (parseUtcTimestamp(createdAt) == null)
                 throw new BackupException("The backup contains an invalid creation date.");
-            String appVersion = root.isNull("appVersion")
-                    ? "Unknown"
-                    : root.optString("appVersion", "Unknown");
+            String appVersion = root.optString("appVersion", "Unknown");
 
             JSONObject selection = root.getJSONObject("selection");
             int selectionMode = readInteger(selection, "mode", 0, 1);
@@ -347,7 +318,7 @@ public class BackupManager {
 
             addIntegerSetting(settings, settingsJson, "themeMode", App.THEME_MODE, 0, 2);
             addIntegerSetting(settings, settingsJson, "killerMode", App.KILLER_MODE, 0, 3);
-            if (Integer.valueOf(0).equals(settings.get(App.KILLER_MODE))) {
+            if ((Integer) settings.get(App.KILLER_MODE) == 0) {
                 settings.put(App.KILLER_MODE, 1);
             }
             addIntegerSetting(settings, settingsJson, "killLevel", App.KILLER_LEVEL, 0, 2);
