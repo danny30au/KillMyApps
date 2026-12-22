@@ -111,8 +111,7 @@ public class HomeFragment extends Fragment {
         homeViewModel.getAppsList().observe(getViewLifecycleOwner(), this::onAppsListChanged);
         setListeners();
 
-        if (App.isFirstRun) {
-            App.isFirstRun = false;
+        if (App.consumeFirstRun()) {
             showInfoDialog();
         }
     }
