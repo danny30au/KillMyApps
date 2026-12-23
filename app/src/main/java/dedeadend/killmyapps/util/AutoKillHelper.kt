@@ -152,6 +152,8 @@ object AutoKillHelper {
                     }
                     onAttemptFinished?.invoke(succeeded)
                 }
+            } catch (e: Exception) {
+                LogHelper.create(LogHelper.TAG_AUTO_KILL, e.message)
             } finally {
                 if (onComplete != null) {
                     if (postOnMain) {

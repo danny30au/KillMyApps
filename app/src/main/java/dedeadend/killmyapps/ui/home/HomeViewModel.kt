@@ -7,6 +7,7 @@ import dedeadend.killmyapps.App
 import dedeadend.killmyapps.data.Killer
 import dedeadend.killmyapps.model.AppInfo
 import dedeadend.killmyapps.util.AppListHelper
+import dedeadend.killmyapps.util.LogHelper
 import java.util.concurrent.atomic.AtomicInteger
 
 class HomeViewModel : ViewModel() {
@@ -19,14 +20,29 @@ class HomeViewModel : ViewModel() {
     @JvmOverloads
     fun refreshList(forceRefreshCache: Boolean = false) {
         val gen = refreshGeneration.incrementAndGet()
-        App.uiLoadExecutorService?.execute {
-            val ctx = App.context ?: return@execute
-            val apps = ArrayList(AppListHelper.getFilteredAppsList(ctx, false, forceRefreshCache))
-            apps.sort()
+        val executor = App.uiLoadExecutorService
+        if (executor == null) {
+            appsList.value = appsList.value ?: emptyList()
+            return
+        }
+        executor.execute {
+            val apps: List<AppInfo>? = try {
+                val ctx = App.context
+                if (ctx == null) {
+                    null
+                } else {
+                    ArrayList(AppListHelper.getFilteredAppsList(ctx, false, forceRefreshCache)).apply {
+                        sort()
+                    }
+                }
+            } catch (e: Exception) {
+                LogHelper.create(LogHelper.TAG_APP_LIST, e.message)
+                null
+            }
 
             App.handler?.post {
                 if (gen == refreshGeneration.get()) {
-                    appsList.value = apps
+                    appsList.value = apps ?: (appsList.value ?: emptyList())
                 }
             }
         }

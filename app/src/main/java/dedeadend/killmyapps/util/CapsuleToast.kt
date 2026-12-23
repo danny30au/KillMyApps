@@ -64,12 +64,20 @@ class CapsuleToast private constructor(activity: Activity) {
                     cancelPending()
                     view.animate().cancel()
                     clearIfActive()
+                    clearViewRefs()
                 }
             })
 
             rootView.addView(view)
             activeToastRef = WeakReference(this)
         }
+    }
+
+    private fun clearViewRefs() {
+        capsuleView = null
+        progressBar = null
+        iconView = null
+        textView = null
     }
 
     private fun clearIfActive() {
@@ -152,6 +160,7 @@ class CapsuleToast private constructor(activity: Activity) {
             .withLayer()
             .withEndAction {
                 (view.parent as? ViewGroup)?.removeView(view)
+                clearViewRefs()
             }
             .start()
     }
@@ -165,6 +174,7 @@ class CapsuleToast private constructor(activity: Activity) {
             view.animate().cancel()
             (view.parent as? ViewGroup)?.removeView(view)
         }
+        clearViewRefs()
     }
 
     private fun dismissWithDelay() {

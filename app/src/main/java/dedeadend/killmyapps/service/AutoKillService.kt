@@ -70,10 +70,16 @@ class AutoKillService : Service() {
             notification = buildNotification()
             foregroundNotification = notification
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: RuntimeException) {
+            LogHelper.create(LogHelper.TAG_AUTO_KILL, e.message)
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         val settings = App.settings
@@ -169,6 +175,7 @@ class AutoKillService : Service() {
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "KillMyApps:ScreenOffWakeLock"
             ).apply {
+                setReferenceCounted(false)
                 acquire(IMMEDIATE_KILL_WAKE_LOCK_MS)
             }
         }

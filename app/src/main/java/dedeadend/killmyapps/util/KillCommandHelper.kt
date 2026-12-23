@@ -13,6 +13,7 @@ object KillCommandHelper {
 
     const val CMD_SLEEP = "cmd input keyevent 223 2>/dev/null || input keyevent 223"
     private const val DRAIN_BUFFER_SIZE = 2048
+    private const val PROCESS_TIMEOUT_SECONDS = 30L
     private const val FNV1A_64_OFFSET = -0x340d631b7bdddcdbL // 0xcbf29ce484222325UL
     private const val FNV1A_64_PRIME = 0x100000001b3L
 
@@ -170,7 +171,7 @@ object KillCommandHelper {
 
     /**
      * Writes the entire script in a single UTF-8 buffer, drains output streams to prevent
-     * pipe buffer deadlocks or SIGPIPE, and waits for completion.
+     * pipe buffer deadlocks or SIGPIPE, and waits for completion with a bounded timeout.
      */
     @JvmStatic
     @Throws(IOException::class, InterruptedException::class)
@@ -197,10 +198,17 @@ object KillCommandHelper {
                 os.flush()
             }
 
-            outDrainer.join()
-            errDrainer?.join(2000L)
+            val finished = process.waitFor(PROCESS_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                outDrainer.join(500L)
+                errDrainer?.join(500L)
+                return -1
+            }
 
-            return process.waitFor()
+            outDrainer.join(2000L)
+            errDrainer?.join(2000L)
+            return process.exitValue()
         } finally {
             if (process.isAlive) {
                 process.destroyForcibly()

@@ -5,6 +5,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import dedeadend.killmyapps.App
 import dedeadend.killmyapps.util.AutoKillHelper
+import dedeadend.killmyapps.util.ShizukuPlusUtils
 import dedeadend.killmyapps.widget.BaseWidgetProvider
 
 class SettingsViewModel : ViewModel() {
@@ -81,21 +82,7 @@ class SettingsViewModel : ViewModel() {
     }
 
     fun reloadSettings() {
-        val prefs = App.settings ?: return
-        val restoredHour = prefs.getInt(App.SCHEDULED_AUTO_KILL_HOUR, 3)
-        val restoredMinute = prefs.getInt(App.SCHEDULED_AUTO_KILL_MINUTE, 30)
-        val restoredTime = restoredHour * 2 + if (restoredMinute >= 30) 1 else 0
-        val restoredEnabled = prefs.getBoolean(App.SCHEDULED_AUTO_KILL, false)
-
-        val previousTime = scheduledAutoKillTime.value
-        val previousEnabled = scheduledAutoKill.value
-        val scheduleChanged = (previousTime != null && previousTime != restoredTime) ||
-            (previousEnabled != null && previousEnabled != restoredEnabled)
         loadSettings()
-        if (scheduleChanged) {
-            AutoKillHelper.onScheduledSettingsChanged(restoredEnabled)
-        }
-        BaseWidgetProvider.refreshAllMultiWidgets(App.context)
     }
 
     private fun updateInt(
@@ -129,7 +116,13 @@ class SettingsViewModel : ViewModel() {
         App.setAppThemeMode()
     }
 
-    fun setKillerMode(mode: Int) = updateInt(killerMode, App.KILLER_MODE, mode, true)
+    fun setKillerMode(mode: Int) {
+        if (killerMode.value == mode) return
+        updateInt(killerMode, App.KILLER_MODE, mode, true)
+        if (mode != 3) {
+            ShizukuPlusUtils.unbindService()
+        }
+    }
 
     fun setKillLevel(level: Int) = updateInt(killLevel, App.KILLER_LEVEL, level)
 

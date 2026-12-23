@@ -11,10 +11,13 @@ import androidx.appcompat.app.AppCompatDelegate
 import dedeadend.killmyapps.data.Database
 import dedeadend.killmyapps.util.AppListHelper
 import dedeadend.killmyapps.util.AutoKillHelper
+import dedeadend.killmyapps.util.ShizukuPlusUtils
 import java.util.Locale
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class App : Application() {
@@ -52,13 +55,27 @@ class App : Application() {
         // Apply night mode before MainActivity inflates to avoid cold-boot recreation & flash.
         setAppThemeMode()
         database = Database.create(appContext)
-        executorService = Executors.newFixedThreadPool(2, BackgroundThreadFactory("kma-io-"))
-        dbExecutorService = Executors.newSingleThreadExecutor(BackgroundThreadFactory("kma-db-"))
-        killExecutorService = Executors.newSingleThreadExecutor(BackgroundThreadFactory("kma-kill-"))
-        uiLoadExecutorService = Executors.newSingleThreadExecutor(
+        executorService = createIdleTimeoutPool(2, BackgroundThreadFactory("kma-io-"))
+        dbExecutorService = createIdleTimeoutPool(1, BackgroundThreadFactory("kma-db-"))
+        killExecutorService = createIdleTimeoutPool(1, BackgroundThreadFactory("kma-kill-"))
+        uiLoadExecutorService = createIdleTimeoutPool(
+            1,
             BackgroundThreadFactory("kma-ui-", Process.THREAD_PRIORITY_DEFAULT)
         )
         isFirstRun = prefs.getBoolean("isFirstRun", true)
+    }
+
+    private fun createIdleTimeoutPool(poolSize: Int, factory: ThreadFactory): ExecutorService {
+        return ThreadPoolExecutor(
+            poolSize,
+            poolSize,
+            60L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue(),
+            factory
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -83,6 +100,7 @@ class App : Application() {
         // the process is actually in the background LRU list and at risk of being reclaimed.
         if (level >= TRIM_MEMORY_BACKGROUND) {
             AppListHelper.clearCaches()
+            ShizukuPlusUtils.unbindService()
         }
     }
 

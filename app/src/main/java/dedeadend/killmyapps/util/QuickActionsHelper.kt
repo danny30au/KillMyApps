@@ -28,7 +28,17 @@ object QuickActionsHelper {
     @JvmStatic
     @JvmOverloads
     fun runAsync(action: Int, callback: Callback?, allowInteractivePrompt: Boolean = true) {
-        val executor = App.killExecutorService ?: return
+        val executor = App.killExecutorService
+        if (executor == null) {
+            val failed = Result(false, STATUS_FAILED)
+            val mainHandler = App.handler
+            if (mainHandler != null) {
+                mainHandler.post { callback?.onComplete(failed) }
+            } else {
+                callback?.onComplete(failed)
+            }
+            return
+        }
         executor.execute {
             var result: Result? = null
             try {

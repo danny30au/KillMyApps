@@ -55,8 +55,10 @@ class AutoKillReceiver : BroadcastReceiver() {
             wakeLock = powerManager.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "KillMyApps:ScheduledKillWakeLock"
-            )
-            wakeLock.acquire(KILL_WAKE_LOCK_TIMEOUT_MS)
+            ).apply {
+                setReferenceCounted(false)
+                acquire(KILL_WAKE_LOCK_TIMEOUT_MS)
+            }
         }
         val finishOnce = createGuardedFinisher(goAsync(), wakeLock)
         try {
@@ -85,8 +87,10 @@ class AutoKillReceiver : BroadcastReceiver() {
             wakeLock = powerManager.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "KillMyApps:ScreenOffKillWakeLock"
-            )
-            wakeLock.acquire(KILL_WAKE_LOCK_TIMEOUT_MS)
+            ).apply {
+                setReferenceCounted(false)
+                acquire(KILL_WAKE_LOCK_TIMEOUT_MS)
+            }
         }
 
         val finishOnce = createGuardedFinisher(goAsync(), wakeLock)
@@ -107,7 +111,7 @@ class AutoKillReceiver : BroadcastReceiver() {
         private const val BROADCAST_GUARD_MS = 45_000L
 
         private fun createGuardedFinisher(
-            pendingResult: PendingResult,
+            pendingResult: PendingResult?,
             wakeLock: PowerManager.WakeLock?
         ): Runnable {
             val finished = AtomicBoolean(false)
@@ -119,7 +123,7 @@ class AutoKillReceiver : BroadcastReceiver() {
                     App.handler?.removeCallbacks(timeout)
                 }
                 releaseWakeLock(wakeLock)
-                pendingResult.finish()
+                pendingResult?.finish()
             }
             App.handler?.let { handler ->
                 timeoutRef[0] = finishOnce

@@ -130,7 +130,7 @@ class MainActivity : AppCompatActivity() {
         binding.searchLayout.setOnClickListener {
             binding.searchEditText.requestFocus()
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(binding.searchEditText, InputMethodManager.SHOW_IMPLICIT)
+            imm?.showSoftInput(binding.searchEditText, 0)
         }
 
         binding.donateLayout.setOnClickListener { v ->
@@ -157,6 +157,8 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         logoAnimator.cancel()
         binding.logo.setLayerType(View.LAYER_TYPE_NONE, null)
+        binding.searchLayout.animate().cancel()
+        binding.donateLayout.animate().cancel()
         super.onStop()
     }
 

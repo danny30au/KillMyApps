@@ -7,6 +7,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import dedeadend.killmyapps.App
 import dedeadend.killmyapps.model.PKGName
+import dedeadend.killmyapps.widget.BaseWidgetProvider
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -139,7 +140,11 @@ object BackupManager {
 
         App.handler?.post {
             App.setAppThemeMode()
+            if (settings.getInt(App.KILLER_MODE, 1) != 3) {
+                ShizukuPlusUtils.unbindService()
+            }
             App.initAutoKillServicesAfterRestore()
+            BaseWidgetProvider.refreshAllMultiWidgets(App.context)
         }
     }
 

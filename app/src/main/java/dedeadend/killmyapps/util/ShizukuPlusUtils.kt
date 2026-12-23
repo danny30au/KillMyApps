@@ -79,7 +79,9 @@ object ShizukuPlusUtils {
             return false
         }
 
-        var latch: CountDownLatch?
+        var latch: CountDownLatch? = null
+        var staleConnection: ServiceConnection? = null
+        var bindFailed = false
         synchronized(BIND_LOCK) {
             if (isServiceAlive()) return true
 
@@ -87,6 +89,7 @@ object ShizukuPlusUtils {
             if (latch == null || latch.count == 0L) {
                 if (!checkShizuku(false)) return false
 
+                staleConnection = activeConnection
                 val newLatch = CountDownLatch(1)
                 latch = newLatch
                 bindLatch = newLatch
@@ -102,10 +105,12 @@ object ShizukuPlusUtils {
                     if (bindLatch === newLatch) {
                         bindLatch = null
                     }
-                    return isServiceAlive()
+                    bindFailed = true
                 }
             }
         }
+        staleConnection?.let { unbindQuietly(it, false) }
+        if (bindFailed) return isServiceAlive()
 
         val currentLatch = latch ?: return isServiceAlive()
         return try {
@@ -127,6 +132,27 @@ object ShizukuPlusUtils {
         }
     }
 
+    @JvmStatic
+    fun unbindService() {
+        val connectionToUnbind: ServiceConnection? = synchronized(BIND_LOCK) {
+            val current = activeConnection
+            activeConnection = null
+            killAppService = null
+            val latch = bindLatch
+            bindLatch = null
+            latch?.countDown()
+            current
+        }
+        connectionToUnbind?.let { unbindQuietly(it, true) }
+    }
+
+    private fun unbindQuietly(connection: ServiceConnection, remove: Boolean) {
+        try {
+            Shizuku.unbindUserService(createUserServiceArgs(), connection, remove)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun clearPendingBind(latch: CountDownLatch) {
         val staleConnection: ServiceConnection? = synchronized(BIND_LOCK) {
             if (bindLatch === latch) {
@@ -138,12 +164,7 @@ object ShizukuPlusUtils {
                 null
             }
         }
-        staleConnection?.let {
-            try {
-                Shizuku.unbindUserService(createUserServiceArgs(), it, false)
-            } catch (_: Exception) {
-            }
-        }
+        staleConnection?.let { unbindQuietly(it, false) }
     }
 
     private fun invalidateService(service: IKillAppService) {
@@ -158,12 +179,7 @@ object ShizukuPlusUtils {
                 null
             }
         }
-        staleConnection?.let {
-            try {
-                Shizuku.unbindUserService(createUserServiceArgs(), it, false)
-            } catch (_: Exception) {
-            }
-        }
+        staleConnection?.let { unbindQuietly(it, false) }
     }
 
     @JvmStatic

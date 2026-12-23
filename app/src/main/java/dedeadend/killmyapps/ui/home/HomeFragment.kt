@@ -63,9 +63,9 @@ class HomeFragment : Fragment() {
                 val capsuleToast = CapsuleToast.showLoading(activity, "Killing...")
                 homeViewModel.onKillSingleAppClicked(pkgName, object : HomeViewModel.OnResultListener {
                     override fun onKillSuccessfully(count: Int) {
-                        if (binding == null || !isAdded) return
                         homeViewModel.removeApp(pkgName)
                         capsuleToast?.updateSuccess("\"$name\" is dead")
+                        if (binding == null || !isAdded) return
                         if (adapter?.getTotalCount() == 0) {
                             updateEmptyState(true)
                             homeViewModel.checkForRefresh()
@@ -73,8 +73,8 @@ class HomeFragment : Fragment() {
                     }
 
                     override fun onKillFailed(accessError: Boolean) {
-                        if (binding == null || !isAdded) return
                         capsuleToast?.updateError("Failed")
+                        if (binding == null || !isAdded) return
                         if (accessError) {
                             showInfoDialog()
                         }
@@ -126,6 +126,7 @@ class HomeFragment : Fragment() {
 
     override fun onStop() {
         searchEditText?.removeTextChangedListener(searchWatcher)
+        searchEditText = null
         binding?.let { b ->
             b.allDead.animate().cancel()
             b.killAllBtn.animate().cancel()
@@ -134,6 +135,8 @@ class HomeFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        searchEditText?.removeTextChangedListener(searchWatcher)
+        searchEditText = null
         binding?.homeRecyclerView?.adapter = null
         adapter = null
         binding = null
@@ -191,14 +194,13 @@ class HomeFragment : Fragment() {
             homeViewModel.onKillAllAppsClicked(object : HomeViewModel.OnResultListener {
                 override fun onKillSuccessfully(count: Int) {
                     killAllInProgress = false
-                    if (binding == null || !isAdded) return
                     capsuleToast?.updateSuccess(if (count == 1) "1 app is dead" else "$count apps are dead")
                 }
 
                 override fun onKillFailed(accessError: Boolean) {
                     killAllInProgress = false
-                    if (binding == null || !isAdded) return
                     capsuleToast?.updateError("Failed")
+                    if (binding == null || !isAdded) return
                     if (accessError) {
                         showInfoDialog()
                     }

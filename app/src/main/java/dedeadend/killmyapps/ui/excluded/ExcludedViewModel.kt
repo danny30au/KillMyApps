@@ -7,6 +7,7 @@ import dedeadend.killmyapps.App
 import dedeadend.killmyapps.model.AppInfo
 import dedeadend.killmyapps.model.PKGName
 import dedeadend.killmyapps.util.AppListHelper
+import dedeadend.killmyapps.util.LogHelper
 import dedeadend.killmyapps.widget.BaseWidgetProvider
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -25,35 +26,59 @@ class ExcludedViewModel : ViewModel() {
     @JvmOverloads
     fun refreshList(forceRefreshCache: Boolean = false) {
         val gen = refreshGeneration.incrementAndGet()
-        App.uiLoadExecutorService?.execute {
-            val ctx = App.context ?: return@execute
-            val allApps = AppListHelper.getAppsList(ctx, false, forceRefreshCache)
-            App.dbExecutorService?.execute {
-                val pkgs = App.database?.getAllBlocking() ?: emptyList()
-
-                val excludedSet = HashSet<String>(pkgs.size * 2 + 1)
-                for (pkg in pkgs) {
-                    excludedSet.add(pkg.name)
-                }
-
-                // Single O(N) partition pass instead of O(N*M) ArrayList.remove calls.
-                val exApps = ArrayList<AppInfo>(excludedSet.size)
-                val incApps = ArrayList<AppInfo>(allApps.size)
-                for (app in allApps) {
-                    if (excludedSet.contains(app.pkgName)) {
-                        exApps.add(app)
-                    } else {
-                        incApps.add(app)
-                    }
-                }
-
-                exApps.sort()
-                incApps.sort()
-
-                val state = SelectionState(exApps, incApps)
+        val uiExecutor = App.uiLoadExecutorService
+        val dbExecutor = App.dbExecutorService
+        if (uiExecutor == null || dbExecutor == null) {
+            selectionState.value = selectionState.value ?: SelectionState(emptyList(), emptyList())
+            return
+        }
+        uiExecutor.execute {
+            val allApps: List<AppInfo>? = try {
+                val ctx = App.context
+                if (ctx == null) null else AppListHelper.getAppsList(ctx, false, forceRefreshCache)
+            } catch (e: Exception) {
+                LogHelper.create(LogHelper.TAG_APP_LIST, e.message)
+                null
+            }
+            if (allApps == null) {
                 App.handler?.post {
                     if (gen == refreshGeneration.get()) {
-                        selectionState.value = state
+                        selectionState.value = selectionState.value ?: SelectionState(emptyList(), emptyList())
+                    }
+                }
+                return@execute
+            }
+            dbExecutor.execute {
+                val state: SelectionState? = try {
+                    val pkgs = App.database?.getAllBlocking() ?: emptyList()
+
+                    val excludedSet = HashSet<String>(pkgs.size * 2 + 1)
+                    for (pkg in pkgs) {
+                        excludedSet.add(pkg.name)
+                    }
+
+                    // Single O(N) partition pass instead of O(N*M) ArrayList.remove calls.
+                    val exApps = ArrayList<AppInfo>(excludedSet.size)
+                    val incApps = ArrayList<AppInfo>(allApps.size)
+                    for (app in allApps) {
+                        if (excludedSet.contains(app.pkgName)) {
+                            exApps.add(app)
+                        } else {
+                            incApps.add(app)
+                        }
+                    }
+
+                    exApps.sort()
+                    incApps.sort()
+
+                    SelectionState(exApps, incApps)
+                } catch (e: Exception) {
+                    LogHelper.create(LogHelper.TAG_APP_LIST, e.message)
+                    null
+                }
+                App.handler?.post {
+                    if (gen == refreshGeneration.get()) {
+                        selectionState.value = state ?: (selectionState.value ?: SelectionState(emptyList(), emptyList()))
                     }
                 }
             }
@@ -83,8 +108,12 @@ class ExcludedViewModel : ViewModel() {
         moveInSelectionState(appInfo, true)
         val pkgName = appInfo.pkgName
         App.dbExecutorService?.execute {
-            App.database?.insertBlocking(PKGName(pkgName))
-            BaseWidgetProvider.refreshAllMultiWidgets(App.context)
+            try {
+                App.database?.insertBlocking(PKGName(pkgName))
+                BaseWidgetProvider.refreshAllMultiWidgets(App.context)
+            } catch (e: Exception) {
+                LogHelper.create(LogHelper.TAG_APP_LIST, e.message)
+            }
         }
     }
 
@@ -92,8 +121,12 @@ class ExcludedViewModel : ViewModel() {
         moveInSelectionState(appInfo, false)
         val pkgName = appInfo.pkgName
         App.dbExecutorService?.execute {
-            App.database?.deleteBlocking(PKGName(pkgName))
-            BaseWidgetProvider.refreshAllMultiWidgets(App.context)
+            try {
+                App.database?.deleteBlocking(PKGName(pkgName))
+                BaseWidgetProvider.refreshAllMultiWidgets(App.context)
+            } catch (e: Exception) {
+                LogHelper.create(LogHelper.TAG_APP_LIST, e.message)
+            }
         }
     }
 }

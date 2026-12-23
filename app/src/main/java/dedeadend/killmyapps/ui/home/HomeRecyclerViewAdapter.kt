@@ -199,6 +199,11 @@ class HomeRecyclerViewAdapter(
         super.onViewRecycled(holder)
     }
 
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        diffGeneration++
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
     override fun getItemCount(): Int = displayList.size
 
     interface OnItemClickListener {

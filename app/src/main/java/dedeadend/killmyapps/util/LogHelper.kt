@@ -12,6 +12,7 @@ object LogHelper {
     const val TAG_AUTO_KILL = BASE_TAG + "AutoKill"
     const val TAG_QUICK_ACTIONS = BASE_TAG + "QuickActions"
     const val TAG_WIDGET_PROVIDER = BASE_TAG + "WidgetProvider"
+    const val TAG_APP_LIST = BASE_TAG + "AppList"
 
     @Volatile
     private var debuggableCache: Boolean? = null
