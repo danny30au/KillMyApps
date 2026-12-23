@@ -4,6 +4,7 @@ import dedeadend.killmyapps.App
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
 
 /**
  * Shared, allocation-light shell command builder and safe process runner
@@ -14,6 +15,8 @@ object KillCommandHelper {
     const val CMD_SLEEP = "cmd input keyevent 223 2>/dev/null || input keyevent 223"
     private const val DRAIN_BUFFER_SIZE = 2048
     private const val PROCESS_TIMEOUT_SECONDS = 30L
+    private const val MAX_PROCESS_TIMEOUT_SECONDS = 90L
+    private const val GRACEFUL_TERM_TIMEOUT_SECONDS = 2L
     private const val FNV1A_64_OFFSET = -0x340d631b7bdddcdbL // 0xcbf29ce484222325UL
     private const val FNV1A_64_PRIME = 0x100000001b3L
 
@@ -198,9 +201,15 @@ object KillCommandHelper {
                 os.flush()
             }
 
-            val finished = process.waitFor(PROCESS_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+            val timeoutSeconds = (PROCESS_TIMEOUT_SECONDS + (script.length / 4096L) * 5L)
+                .coerceAtMost(MAX_PROCESS_TIMEOUT_SECONDS)
+            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
-                process.destroyForcibly()
+                // Send SIGTERM first so Killer-mode traps can unsuspend any in-flight package.
+                process.destroy()
+                if (!process.waitFor(GRACEFUL_TERM_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                }
                 outDrainer.join(500L)
                 errDrainer?.join(500L)
                 return -1

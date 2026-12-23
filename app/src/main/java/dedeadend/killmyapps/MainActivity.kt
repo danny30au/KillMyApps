@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -15,7 +16,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
-import androidx.cardview.widget.CardView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -35,6 +35,12 @@ class MainActivity : AppCompatActivity() {
 
         val window = window
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        val isNightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = !isNightMode
+        }
         if (Build.VERSION.SDK_INT < 35) {
             @Suppress("DEPRECATION")
             window.statusBarColor = Color.TRANSPARENT
@@ -55,6 +61,7 @@ class MainActivity : AppCompatActivity() {
             NavigationUI.setupWithNavController(binding.navView, navController)
             navController.addOnDestinationChangedListener { _, destination, _ ->
                 currentDestinationId = destination.id
+                hideSearchKeyboard()
                 binding.searchLayout.animate().cancel()
                 binding.searchLayout.visibility = View.GONE
                 if (currentDestinationId == R.id.navigation_settings) {
@@ -180,9 +187,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun getSearchLayout(): CardView = binding.searchLayout
+    private fun hideSearchKeyboard() {
+        if (!::binding.isInitialized) return
+        if (binding.searchEditText.hasFocus()) {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(binding.searchEditText.windowToken, 0)
+            binding.searchEditText.clearFocus()
+        }
+    }
 
     fun getSearchEditText(): EditText = binding.searchEditText
-
-    fun getDonateLayout(): CardView = binding.donateLayout
 }

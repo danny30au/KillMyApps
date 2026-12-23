@@ -94,8 +94,9 @@ object BackupManager {
     }
 
     @JvmStatic
+    @JvmOverloads
     @Throws(BackupException::class)
-    fun restoreBackup(context: Context?, backup: BackupData?) {
+    fun restoreBackup(context: Context?, backup: BackupData?, applyPostEffects: Boolean = true) {
         requireBackgroundThread()
         if (backup == null) {
             throw IllegalArgumentException("Backup data is required.")
@@ -138,14 +139,19 @@ object BackupManager {
             throw rollbackRestore(previousPackages, previousSettings, updatedKeys, e)
         }
 
-        App.handler?.post {
-            App.setAppThemeMode()
-            if (settings.getInt(App.KILLER_MODE, 1) != 3) {
-                ShizukuPlusUtils.unbindService()
-            }
-            App.initAutoKillServicesAfterRestore()
-            BaseWidgetProvider.refreshAllMultiWidgets(App.context)
+        if (applyPostEffects) {
+            App.handler?.post { applyPostRestoreEffects() }
         }
+    }
+
+    @JvmStatic
+    fun applyPostRestoreEffects() {
+        App.setAppThemeMode()
+        if (App.settings?.getInt(App.KILLER_MODE, 1) != 3) {
+            ShizukuPlusUtils.unbindService()
+        }
+        App.initAutoKillServicesAfterRestore()
+        BaseWidgetProvider.refreshAllMultiWidgets(App.context)
     }
 
     private fun replacePackages(newPackages: List<PKGName>) {

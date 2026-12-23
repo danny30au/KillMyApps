@@ -82,13 +82,17 @@ class ExcludedRecyclerViewAdapter(
             filtered.addAll(backupAppList)
         } else {
             for (info in backupExcludedList) {
-                if (info.sortKey.contains(normalizedFilter)) {
+                if (info.sortKey.contains(normalizedFilter) ||
+                    info.pkgSortKey.contains(normalizedFilter)
+                ) {
                     filtered.add(info)
                     excludedCount++
                 }
             }
             for (info in backupAppList) {
-                if (info.sortKey.contains(normalizedFilter)) {
+                if (info.sortKey.contains(normalizedFilter) ||
+                    info.pkgSortKey.contains(normalizedFilter)
+                ) {
                     filtered.add(info)
                 }
             }

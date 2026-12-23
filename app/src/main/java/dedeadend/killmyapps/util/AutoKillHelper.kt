@@ -8,6 +8,7 @@ import dedeadend.killmyapps.App
 import dedeadend.killmyapps.data.Killer
 import dedeadend.killmyapps.receiver.AutoKillReceiver
 import dedeadend.killmyapps.service.AutoKillService
+import dedeadend.killmyapps.widget.BaseWidgetProvider
 import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -148,7 +149,15 @@ object AutoKillHelper {
                         false
                     } else {
                         val packages = AppListHelper.getFilteredPackageNames(ctx, true)
-                        packages.isEmpty() || Killer.killListOfPackages(packages, false)
+                        if (packages.isEmpty()) {
+                            true
+                        } else {
+                            val killed = Killer.killListOfPackages(packages, false)
+                            if (killed) {
+                                BaseWidgetProvider.refreshAllMultiWidgets(ctx)
+                            }
+                            killed
+                        }
                     }
                     onAttemptFinished?.invoke(succeeded)
                 }
@@ -169,11 +178,6 @@ object AutoKillHelper {
     @JvmStatic
     fun executeScheduledKillFromAlarm(onFinished: Runnable?) {
         executeScheduledKill(onlyIfMissed = false, fromAlarm = true, postOnMain = false, onFinished = onFinished)
-    }
-
-    @JvmStatic
-    fun executeScheduledKill(onFinished: Runnable?) {
-        executeScheduledKill(onlyIfMissed = false, fromAlarm = false, postOnMain = true, onFinished = onFinished)
     }
 
     @JvmStatic
@@ -331,31 +335,6 @@ object AutoKillHelper {
             App.context?.let { AutoKillReceiver.cancelScreenOffAlarm(it) }
             clearScreenOffStartTime()
             syncServiceState(AutoKillService.ACTION_CANCEL_SCREEN_OFF_KILL)
-        }
-    }
-
-    @JvmStatic
-    fun enableScheduledKill() {
-        synchronized(STATE_LOCK) {
-            App.context?.let { AutoKillReceiver.scheduleDailyAlarm(it) }
-            syncServiceState(AutoKillService.ACTION_SKIP_SCHEDULED_FALLBACK)
-        }
-    }
-
-    @JvmStatic
-    fun initializeScheduledKill() {
-        synchronized(STATE_LOCK) {
-            App.context?.let { AutoKillReceiver.scheduleDailyAlarm(it) }
-            syncServiceState()
-        }
-    }
-
-    @JvmStatic
-    fun disableScheduledKill() {
-        synchronized(STATE_LOCK) {
-            App.context?.let { AutoKillReceiver.cancelDailyAlarm(it) }
-            resetScheduledKillDate()
-            syncServiceState()
         }
     }
 }

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.widget.Toast
 import dedeadend.killmyapps.App
 import dedeadend.killmyapps.util.QuickActionsHelper
+import dedeadend.killmyapps.widget.BaseWidgetProvider
 import java.lang.ref.WeakReference
 
 class ShortcutActivity : Activity() {
@@ -30,6 +31,9 @@ class ShortcutActivity : Activity() {
 
         val activityRef = WeakReference(this)
         QuickActionsHelper.runAsync(action, { result ->
+            if (result.success && action != QuickActionsHelper.ACTION_SLEEP) {
+                BaseWidgetProvider.refreshAllMultiWidgets(App.context)
+            }
             App.context?.let { ctx ->
                 Toast.makeText(ctx, result.status, Toast.LENGTH_SHORT).show()
             }

@@ -4,6 +4,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import dedeadend.killmyapps.App
 import dedeadend.killmyapps.util.QuickActionsHelper
+import dedeadend.killmyapps.widget.BaseWidgetProvider
 
 abstract class BaseTileService : TileService() {
 
@@ -51,13 +52,17 @@ abstract class BaseTileService : TileService() {
         App.handler?.removeCallbacks(resetTile)
         updateTile(getWorkingLabel(), Tile.STATE_ACTIVE)
 
-        QuickActionsHelper.runAsync(getAction(), { result ->
+        val action = getAction()
+        QuickActionsHelper.runAsync(action, { result ->
             isRunning = false
+            if (result.success && action != QuickActionsHelper.ACTION_SLEEP) {
+                BaseWidgetProvider.refreshAllMultiWidgets(App.context)
+            }
             if (isDestroyed) return@runAsync
             updateTile(result.status, if (result.success) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE)
             App.handler?.removeCallbacks(resetTile)
             App.handler?.postDelayed(resetTile, RESET_DELAY_MS)
-        })
+        }, false)
     }
 
     private fun updateTile(label: String, state: Int) {

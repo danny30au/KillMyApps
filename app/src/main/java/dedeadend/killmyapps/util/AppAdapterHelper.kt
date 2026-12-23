@@ -86,6 +86,7 @@ object AppAdapterHelper {
         try {
             context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
         }
     }
 }

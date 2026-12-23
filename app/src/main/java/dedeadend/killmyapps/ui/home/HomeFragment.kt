@@ -27,6 +27,7 @@ class HomeFragment : Fragment() {
     private var adapter: HomeRecyclerViewAdapter? = null
     private var searchEditText: EditText? = null
     private var killAllInProgress = false
+    private val killingPackages = HashSet<String>()
     private var lastEmptyState: Boolean? = null
 
     private val searchWatcher = object : TextWatcher {
@@ -60,9 +61,11 @@ class HomeFragment : Fragment() {
 
         val homeAdapter = HomeRecyclerViewAdapter(object : HomeRecyclerViewAdapter.OnItemClickListener {
             override fun onKillButtonClicked(pkgName: String, name: String) {
+                if (killAllInProgress || !killingPackages.add(pkgName)) return
                 val capsuleToast = CapsuleToast.showLoading(activity, "Killing...")
                 homeViewModel.onKillSingleAppClicked(pkgName, object : HomeViewModel.OnResultListener {
                     override fun onKillSuccessfully(count: Int) {
+                        killingPackages.remove(pkgName)
                         homeViewModel.removeApp(pkgName)
                         capsuleToast?.updateSuccess("\"$name\" is dead")
                         if (binding == null || !isAdded) return
@@ -73,6 +76,7 @@ class HomeFragment : Fragment() {
                     }
 
                     override fun onKillFailed(accessError: Boolean) {
+                        killingPackages.remove(pkgName)
                         capsuleToast?.updateError("Failed")
                         if (binding == null || !isAdded) return
                         if (accessError) {

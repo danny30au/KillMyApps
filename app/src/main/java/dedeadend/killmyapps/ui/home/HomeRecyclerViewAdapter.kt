@@ -23,7 +23,6 @@ class HomeRecyclerViewAdapter(
 
     private val displayList = ArrayList<AppInfo>()
     private val fullList = ArrayList<AppInfo>()
-    private val appMap = HashMap<String, AppInfo>()
     private var currentFilter = ""
 
     private val prefs = AppAdapterHelper.DisplayPrefs()
@@ -45,12 +44,8 @@ class HomeRecyclerViewAdapter(
 
     fun submitList(newList: List<AppInfo>?) {
         fullList.clear()
-        appMap.clear()
         if (newList != null) {
             fullList.addAll(newList)
-            for (info in newList) {
-                appMap[info.pkgName] = info
-            }
         }
         applyFilterInternal(currentFilter)
     }
@@ -68,7 +63,9 @@ class HomeRecyclerViewAdapter(
         } else {
             ArrayList<AppInfo>().apply {
                 for (info in fullList) {
-                    if (info.sortKey.contains(normalizedFilter)) {
+                    if (info.sortKey.contains(normalizedFilter) ||
+                        info.pkgSortKey.contains(normalizedFilter)
+                    ) {
                         add(info)
                     }
                 }
@@ -127,17 +124,6 @@ class HomeRecyclerViewAdapter(
                 displayList.addAll(newSnapshot)
                 diffResult.dispatchUpdatesTo(this)
             }
-        }
-    }
-
-    fun itemKilled(pkgName: String) {
-        val removed = appMap.remove(pkgName) ?: return
-        diffGeneration++
-        fullList.remove(removed)
-        val displayIndex = displayList.indexOfFirst { it.pkgName == pkgName }
-        if (displayIndex >= 0) {
-            displayList.removeAt(displayIndex)
-            notifyItemRemoved(displayIndex)
         }
     }
 

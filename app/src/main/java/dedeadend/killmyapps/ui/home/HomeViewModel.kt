@@ -8,6 +8,7 @@ import dedeadend.killmyapps.data.Killer
 import dedeadend.killmyapps.model.AppInfo
 import dedeadend.killmyapps.util.AppListHelper
 import dedeadend.killmyapps.util.LogHelper
+import dedeadend.killmyapps.widget.BaseWidgetProvider
 import java.util.concurrent.atomic.AtomicInteger
 
 class HomeViewModel : ViewModel() {
@@ -104,6 +105,7 @@ class HomeViewModel : ViewModel() {
             App.handler?.post {
                 if (outcome.success) {
                     clearList()
+                    BaseWidgetProvider.refreshAllMultiWidgets(App.context)
                     onResultListener.onKillSuccessfully(packages.size)
                     if (outcome.killSelf) {
                         App.handler?.postDelayed({ Killer.selfDestruct() }, 300L)
@@ -126,6 +128,7 @@ class HomeViewModel : ViewModel() {
             val outcome = Killer.killAppOutcome(pkgName)
             App.handler?.post {
                 if (outcome.success) {
+                    BaseWidgetProvider.refreshAllMultiWidgets(App.context)
                     onResultListener.onKillSuccessfully(1)
                     if (outcome.killSelf) {
                         App.handler?.postDelayed({ Killer.selfDestruct() }, 300L)

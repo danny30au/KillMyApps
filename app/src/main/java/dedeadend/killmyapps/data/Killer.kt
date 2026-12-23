@@ -3,7 +3,6 @@ package dedeadend.killmyapps.data
 import android.app.ActivityManager
 import android.content.Context
 import dedeadend.killmyapps.App
-import dedeadend.killmyapps.model.AppInfo
 import dedeadend.killmyapps.util.ShizukuPlusUtils
 import dedeadend.killmyapps.util.SuUtils
 
@@ -24,35 +23,9 @@ object Killer {
     }
 
     @JvmStatic
-    fun killListOfApps(appList: List<AppInfo?>?): Boolean {
-        if (appList == null) return false
-        val packages = ArrayList<String>(appList.size)
-        for (app in appList) {
-            val pkg = app?.pkgName
-            if (pkg != null) {
-                packages.add(pkg)
-            }
-        }
-        return killListOfPackages(packages)
-    }
-
-    @JvmStatic
     @JvmOverloads
     fun killListOfPackages(packages: List<String>?, allowInteractivePrompt: Boolean = true): Boolean {
         val outcome = executeBatch(packages, false, allowInteractivePrompt)
-        if (outcome.success && outcome.killSelf) {
-            selfDestruct()
-        }
-        return outcome.success
-    }
-
-    /**
-     * Executes kill + sleep in a single shell process for Combo actions, and sleeps
-     * before triggering self-destruct if KillMyApps itself is included in the target list.
-     */
-    @JvmStatic
-    fun killAndSleepPackages(packages: List<String>?): Boolean {
-        val outcome = executeBatch(packages, true, true)
         if (outcome.success && outcome.killSelf) {
             selfDestruct()
         }
@@ -119,15 +92,6 @@ object Killer {
             else -> return KillOutcome(false, false, true)
         }
         return KillOutcome(ok, false, killerMode == 1 && !ok)
-    }
-
-    @JvmStatic
-    fun killApp(pkgName: String?): Boolean {
-        val outcome = killAppOutcome(pkgName)
-        if (outcome.success && outcome.killSelf) {
-            selfDestruct()
-        }
-        return outcome.success
     }
 
     @JvmStatic

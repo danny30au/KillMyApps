@@ -56,7 +56,7 @@ class SettingsFragment : Fragment() {
         registerForActivityResult(ActivityResultContracts.CreateDocument(BackupManager.MIME_TYPE)) { uri ->
             if (uri == null) return@registerForActivityResult
             val appContext = requireContext().applicationContext
-            App.executorService?.execute {
+            (App.dbExecutorService ?: App.executorService)?.execute {
                 val message = try {
                     BackupManager.writeBackup(appContext, uri)
                     "Backup saved successfully"

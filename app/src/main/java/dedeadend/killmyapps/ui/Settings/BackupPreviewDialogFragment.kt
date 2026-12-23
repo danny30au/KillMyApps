@@ -147,7 +147,7 @@ class BackupPreviewDialogFragment : DialogFragment() {
         showLoading("Restoring Selection and Settings...")
         val appContext = requireContext().applicationContext
         val requestGeneration = viewGeneration
-        val executor = App.executorService
+        val executor = App.dbExecutorService ?: App.executorService
         if (executor == null) {
             restoring = false
             isCancelable = true
@@ -162,20 +162,20 @@ class BackupPreviewDialogFragment : DialogFragment() {
         executor.execute {
             var error: String? = null
             try {
-                BackupManager.restoreBackup(appContext, selectedBackup)
+                BackupManager.restoreBackup(appContext, selectedBackup, false)
             } catch (e: Exception) {
                 error = e.message ?: "Could not restore this backup."
             }
             val finalError = error
             App.handler?.post {
-                if (!isAdded ||
-                    binding == null ||
-                    dialog == null ||
-                    requestGeneration != viewGeneration
-                ) {
-                    return@post
-                }
                 if (finalError != null) {
+                    if (!isAdded ||
+                        binding == null ||
+                        dialog == null ||
+                        requestGeneration != viewGeneration
+                    ) {
+                        return@post
+                    }
                     restoring = false
                     isCancelable = true
                     showError(finalError)
@@ -185,9 +185,12 @@ class BackupPreviewDialogFragment : DialogFragment() {
                     }
                     return@post
                 }
-                parentFragmentManager.setFragmentResult(RESULT_KEY, Bundle())
                 Toast.makeText(appContext, "Backup restored successfully", Toast.LENGTH_LONG).show()
-                dismissAllowingStateLoss()
+                if (isAdded) {
+                    parentFragmentManager.setFragmentResult(RESULT_KEY, Bundle())
+                    dismissAllowingStateLoss()
+                }
+                BackupManager.applyPostRestoreEffects()
             }
         }
     }

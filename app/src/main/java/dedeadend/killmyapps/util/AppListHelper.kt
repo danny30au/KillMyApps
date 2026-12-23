@@ -106,6 +106,9 @@ object AppListHelper {
                     set.add(pkgName.name)
                 }
                 selectionListHash = set
+            } else if (selectionMode == 1) {
+                // Include mode with no selected packages can never match anything.
+                return emptyList()
             }
         }
 
@@ -189,16 +192,29 @@ object AppListHelper {
             val pkg = app.packageName
             var label = LABEL_CACHE[pkg]
             if (label == null) {
-                val loaded = app.loadLabel(pm)
-                label = loaded.toString()
+                label = try {
+                    app.loadLabel(pm).toString()
+                } catch (_: Exception) {
+                    pkg
+                }
                 LABEL_CACHE[pkg] = label
             }
 
             val cachedBitmap = ICON_CACHE.get(pkg)
-            val icon: Drawable = if (cachedBitmap != null && !cachedBitmap.isRecycled) {
+            val icon: Drawable? = if (cachedBitmap != null && !cachedBitmap.isRecycled) {
                 BitmapDrawable(res, cachedBitmap)
             } else {
-                val loadedIcon = app.loadIcon(pm)
+                val loadedIcon = try {
+                    app.loadIcon(pm)
+                } catch (_: Exception) {
+                    try {
+                        pm.defaultActivityIcon
+                    } catch (_: Exception) {
+                        null
+                    }
+                } catch (_: OutOfMemoryError) {
+                    null
+                }
                 val scaled = toScaledBitmap(loadedIcon, iconSizePx)
                 if (scaled != null) {
                     ICON_CACHE.put(pkg, scaled)
