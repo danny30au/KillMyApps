@@ -133,7 +133,15 @@ class HomeFragment : Fragment() {
         searchEditText = null
         binding?.let { b ->
             b.allDead.animate().cancel()
+            if (b.allDead.visibility == View.VISIBLE) {
+                b.allDead.alpha = 1f
+            }
             b.killAllBtn.animate().cancel()
+            b.killAllBtn.scaleX = 1f
+            b.killAllBtn.scaleY = 1f
+            if (b.killAllBtn.visibility == View.VISIBLE) {
+                b.killAllBtn.alpha = 1f
+            }
         }
         super.onStop()
     }
@@ -188,7 +196,7 @@ class HomeFragment : Fragment() {
         b.refreshLayout.setOnRefreshListener { homeViewModel.refreshList(true) }
 
         b.killAllBtn.setOnClickListener { v ->
-            if (killAllInProgress) return@setOnClickListener
+            if (killAllInProgress || killingPackages.isNotEmpty()) return@setOnClickListener
             killAllInProgress = true
             v.animate().cancel()
             v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(120L).withEndAction {

@@ -15,6 +15,7 @@ import dedeadend.killmyapps.model.AppInfo
 import dedeadend.killmyapps.util.AppAdapterHelper
 import dedeadend.killmyapps.util.AppListHelper
 import dedeadend.killmyapps.util.KillCommandHelper
+import java.lang.ref.WeakReference
 import java.util.Locale
 
 class HomeRecyclerViewAdapter(
@@ -100,6 +101,7 @@ class HomeRecyclerViewAdapter(
             return
         }
 
+        val adapterRef = WeakReference(this)
         executor.execute {
             val diffResult = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
                 override fun getOldListSize(): Int = oldSnapshot.size
@@ -119,10 +121,11 @@ class HomeRecyclerViewAdapter(
             })
 
             App.handler?.post {
-                if (generation != diffGeneration) return@post
-                displayList.clear()
-                displayList.addAll(newSnapshot)
-                diffResult.dispatchUpdatesTo(this)
+                val adapter = adapterRef.get() ?: return@post
+                if (generation != adapter.diffGeneration) return@post
+                adapter.displayList.clear()
+                adapter.displayList.addAll(newSnapshot)
+                diffResult.dispatchUpdatesTo(adapter)
             }
         }
     }

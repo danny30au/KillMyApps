@@ -14,7 +14,11 @@ object Killer {
         @JvmField val accessError: Boolean = false
     )
 
-    private fun normalizedKillerMode(rawMode: Int): Int = if (rawMode == 2) 3 else rawMode
+    private fun normalizedKillerMode(rawMode: Int): Int = when (rawMode) {
+        0 -> 1
+        2 -> 3
+        else -> rawMode
+    }
 
     private fun ensureShizukuAccessIfNeeded(killerMode: Int, allowInteractivePrompt: Boolean): Boolean {
         if (killerMode == 3) return ShizukuPlusUtils.checkShizuku(allowInteractivePrompt)

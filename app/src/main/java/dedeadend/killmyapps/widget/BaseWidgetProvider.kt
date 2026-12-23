@@ -20,6 +20,7 @@ import dedeadend.killmyapps.util.QuickActionsHelper
 import java.util.Objects
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 abstract class BaseWidgetProvider : AppWidgetProvider() {
 
@@ -415,14 +416,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun getEngineLabel(context: Context): String {
-        val settings = App.settings ?: return context.getString(R.string.widget_engine_not_set)
-        return when (settings.getInt(App.KILLER_MODE, 1)) {
-            1 -> context.getString(R.string.widget_engine_root)
-            2, 3 -> context.getString(R.string.widget_engine_shizuku_plus)
-            else -> context.getString(R.string.widget_engine_not_set)
-        }
-    }
+    private fun getEngineLabel(context: Context): String = resolveEngineLabel(context)
 
     companion object {
         private const val ACTION_WIDGET = "dedeadend.killmyapps.action.WIDGET_ACTION"
@@ -434,8 +428,18 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         private const val BROADCAST_GUARD_MS = 45_000L
 
         private val isActionInProgress = AtomicBoolean(false)
+        private val multiRefreshGeneration = AtomicLong(0L)
         private val pendingResetRunnables = ConcurrentHashMap<Int, Runnable>()
         private val lastTargetCounts = ConcurrentHashMap<Int, String>()
+
+        private fun resolveEngineLabel(context: Context): String {
+            val settings = App.settings ?: return context.getString(R.string.widget_engine_not_set)
+            return when (settings.getInt(App.KILLER_MODE, 1)) {
+                0, 1 -> context.getString(R.string.widget_engine_root)
+                2, 3 -> context.getString(R.string.widget_engine_shizuku_plus)
+                else -> context.getString(R.string.widget_engine_not_set)
+            }
+        }
 
         @JvmStatic
         fun refreshAllMultiWidgets(context: Context?) {
@@ -446,17 +450,50 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
             if (context == null) return
             val appContext = context.applicationContext
             val manager = AppWidgetManager.getInstance(appContext) ?: return
-            val providers = arrayOf(MultiWidget1Provider::class.java, MultiWidget2Provider::class.java)
-            for (provider in providers) {
-                val ids = manager.getAppWidgetIds(ComponentName(appContext, provider)) ?: continue
-                for (id in ids) {
-                    if (id == excludeWidgetId) continue
-                    val refreshIntent = Intent(appContext, provider).apply {
-                        action = ACTION_REFRESH
-                        putExtra(EXTRA_WIDGET_ID, id)
-                        data = Uri.parse("killmyapps://widget/refresh/${provider.simpleName}/$id")
+            val ids1 = manager.getAppWidgetIds(ComponentName(appContext, MultiWidget1Provider::class.java))
+                ?.filter { it != excludeWidgetId }
+                .orEmpty()
+            val ids2 = manager.getAppWidgetIds(ComponentName(appContext, MultiWidget2Provider::class.java))
+                ?.filter { it != excludeWidgetId }
+                .orEmpty()
+            if (ids1.isEmpty() && ids2.isEmpty()) return
+
+            val executor = App.executorService ?: return
+            val gen = multiRefreshGeneration.incrementAndGet()
+            executor.execute {
+                if (gen != multiRefreshGeneration.get()) return@execute
+                val countText = try {
+                    AppListHelper.getFilteredPackageNames(appContext, true).size.toString()
+                } catch (e: RuntimeException) {
+                    LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, e.message)
+                    "—"
+                }
+                if (gen != multiRefreshGeneration.get()) return@execute
+                val engineLabel = resolveEngineLabel(appContext)
+                applyMultiWidgetPartialUpdate(appContext, manager, ids1, R.layout.widget_multi_1, countText, engineLabel)
+                applyMultiWidgetPartialUpdate(appContext, manager, ids2, R.layout.widget_multi_2, countText, engineLabel)
+            }
+        }
+
+        private fun applyMultiWidgetPartialUpdate(
+            appContext: Context,
+            manager: AppWidgetManager,
+            widgetIds: List<Int>,
+            layoutRes: Int,
+            countText: String,
+            engineLabel: String
+        ) {
+            for (widgetId in widgetIds) {
+                try {
+                    if (manager.getAppWidgetInfo(widgetId) != null) {
+                        lastTargetCounts[widgetId] = countText
+                        val views = RemoteViews(appContext.packageName, layoutRes)
+                        views.setTextViewText(R.id.widget_target_count, countText)
+                        views.setTextViewText(R.id.widget_engine, engineLabel)
+                        manager.partiallyUpdateAppWidget(widgetId, views)
                     }
-                    appContext.sendBroadcast(refreshIntent)
+                } catch (e: RuntimeException) {
+                    LogHelper.create(LogHelper.TAG_WIDGET_PROVIDER, e.message)
                 }
             }
         }

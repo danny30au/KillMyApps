@@ -27,6 +27,8 @@ object ShizukuPlusUtils {
     private var bindLatch: CountDownLatch? = null
 
     private var activeConnection: ServiceConnection? = null
+    private var inFlightCalls: Int = 0
+    private var pendingUnbind: Boolean = false
 
     private fun createUserServiceArgs(): Shizuku.UserServiceArgs {
         val pkgName = App.context?.packageName ?: App.PACKAGE_NAME
@@ -124,38 +126,48 @@ object ShizukuPlusUtils {
             return false
         }
 
+        // Check Shizuku permission/binder outside BIND_LOCK so slow Binder IPC never blocks callbacks.
+        if (!checkShizuku(false)) return false
+
         var latch: CountDownLatch? = null
         var staleConnection: ServiceConnection? = null
-        var bindFailed = false
+        var newConnection: ServiceConnection? = null
         synchronized(BIND_LOCK) {
             if (isServiceAlive()) return true
 
             latch = bindLatch
             if (latch == null || latch.count == 0L) {
-                if (!checkShizuku(false)) return false
-
                 staleConnection = activeConnection
-                val newLatch = CountDownLatch(1)
-                latch = newLatch
-                bindLatch = newLatch
-                val connection = createServiceConnection()
-                activeConnection = connection
-                try {
-                    Shizuku.bindUserService(createUserServiceArgs(), connection)
-                } catch (e: Exception) {
-                    LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.message)
+                val createdLatch = CountDownLatch(1)
+                val createdConnection = createServiceConnection()
+                latch = createdLatch
+                bindLatch = createdLatch
+                activeConnection = createdConnection
+                newConnection = createdConnection
+            }
+        }
+
+        staleConnection?.let { unbindQuietly(it, false) }
+
+        val connection = newConnection
+        if (connection != null) {
+            val createdLatch = latch
+            try {
+                Shizuku.bindUserService(createUserServiceArgs(), connection)
+            } catch (e: Exception) {
+                LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.message)
+                synchronized(BIND_LOCK) {
                     if (activeConnection === connection) {
                         activeConnection = null
                     }
-                    if (bindLatch === newLatch) {
+                    if (bindLatch === createdLatch) {
                         bindLatch = null
+                        createdLatch?.countDown()
                     }
-                    bindFailed = true
                 }
+                return isServiceAlive()
             }
         }
-        staleConnection?.let { unbindQuietly(it, false) }
-        if (bindFailed) return isServiceAlive()
 
         val currentLatch = latch ?: return isServiceAlive()
         return try {
@@ -177,16 +189,46 @@ object ShizukuPlusUtils {
         }
     }
 
+    private inline fun <T> withInFlightCall(block: () -> T): T {
+        synchronized(BIND_LOCK) {
+            inFlightCalls++
+            pendingUnbind = false
+        }
+        try {
+            return block()
+        } finally {
+            val connectionToUnbind: ServiceConnection? = synchronized(BIND_LOCK) {
+                inFlightCalls = (inFlightCalls - 1).coerceAtLeast(0)
+                if (inFlightCalls == 0 && pendingUnbind) {
+                    pendingUnbind = false
+                    detachConnectionLocked()
+                } else {
+                    null
+                }
+            }
+            connectionToUnbind?.let { unbindQuietly(it, true) }
+        }
+    }
+
+    private fun detachConnectionLocked(): ServiceConnection? {
+        val current = activeConnection
+        activeConnection = null
+        killAppService = null
+        val latch = bindLatch
+        bindLatch = null
+        latch?.countDown()
+        return current
+    }
+
     @JvmStatic
     fun unbindService() {
         val connectionToUnbind: ServiceConnection? = synchronized(BIND_LOCK) {
-            val current = activeConnection
-            activeConnection = null
-            killAppService = null
-            val latch = bindLatch
-            bindLatch = null
-            latch?.countDown()
-            current
+            if (inFlightCalls > 0) {
+                pendingUnbind = true
+                return
+            }
+            pendingUnbind = false
+            detachConnectionLocked()
         }
         connectionToUnbind?.let { unbindQuietly(it, true) }
     }
@@ -228,18 +270,18 @@ object ShizukuPlusUtils {
     }
 
     @JvmStatic
-    fun killApp(pkgName: String?, level: Int): Boolean {
+    fun killApp(pkgName: String?, level: Int): Boolean = withInFlightCall {
         for (attempt in 0 until 2) {
-            if (!ensureServiceBound()) return false
+            if (!ensureServiceBound()) return@withInFlightCall false
             val service = killAppService ?: continue
             try {
-                return service.killApp(pkgName, level)
+                return@withInFlightCall service.killApp(pkgName, level)
             } catch (e: Exception) {
                 LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.message)
                 invalidateService(service)
             }
         }
-        return false
+        false
     }
 
     @JvmStatic
@@ -256,35 +298,37 @@ object ShizukuPlusUtils {
         if (packages == null) return -1
         if (packages.isEmpty() && !includeSleep) return 0
 
-        for (attempt in 0 until 2) {
-            if (!ensureServiceBound()) return -1
-            val service = killAppService ?: continue
-            try {
-                return if (includeSleep) {
-                    service.killAndSleep(packages, level)
-                } else {
-                    service.killListOfApps(packages, level)
+        return withInFlightCall {
+            for (attempt in 0 until 2) {
+                if (!ensureServiceBound()) return@withInFlightCall -1
+                val service = killAppService ?: continue
+                try {
+                    return@withInFlightCall if (includeSleep) {
+                        service.killAndSleep(packages, level)
+                    } else {
+                        service.killListOfApps(packages, level)
+                    }
+                } catch (e: Exception) {
+                    LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.message)
+                    invalidateService(service)
                 }
-            } catch (e: Exception) {
-                LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.message)
-                invalidateService(service)
             }
+            -1
         }
-        return -1
     }
 
     @JvmStatic
-    fun sleep(): Boolean {
+    fun sleep(): Boolean = withInFlightCall {
         for (attempt in 0 until 2) {
-            if (!ensureServiceBound()) return false
+            if (!ensureServiceBound()) return@withInFlightCall false
             val service = killAppService ?: continue
             try {
-                return service.sleep()
+                return@withInFlightCall service.sleep()
             } catch (e: Exception) {
                 LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.message)
                 invalidateService(service)
             }
         }
-        return false
+        false
     }
 }

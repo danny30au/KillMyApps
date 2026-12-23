@@ -276,6 +276,6 @@ class AutoKillService : Service() {
         const val ACTION_SKIP_SCHEDULED_FALLBACK = "dedeadend.killmyapps.action.SKIP_SCHEDULED_FALLBACK"
         private const val CHANNEL_ID = "auto_kill_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val IMMEDIATE_KILL_WAKE_LOCK_MS = 50_000L
+        private const val IMMEDIATE_KILL_WAKE_LOCK_MS = 95_000L
     }
 }

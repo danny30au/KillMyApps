@@ -101,7 +101,12 @@ class App : Application() {
         // the process is actually in the background LRU list and at risk of being reclaimed.
         if (level >= TRIM_MEMORY_BACKGROUND) {
             AppListHelper.clearCaches()
-            ShizukuPlusUtils.unbindService()
+            val ioExecutor = executorService
+            if (ioExecutor != null) {
+                ioExecutor.execute { ShizukuPlusUtils.unbindService() }
+            } else {
+                ShizukuPlusUtils.unbindService()
+            }
         }
     }
 

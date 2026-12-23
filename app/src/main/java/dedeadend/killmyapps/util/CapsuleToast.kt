@@ -147,9 +147,12 @@ class CapsuleToast private constructor(activity: Activity) {
         if (dismissed) return
         dismissed = true
         cancelPending()
-        clearIfActive()
         textView?.visibility = View.GONE
-        val view = capsuleView ?: return
+        val view = capsuleView
+        if (view == null) {
+            clearIfActive()
+            return
+        }
         view.animate().cancel()
         view.animate()
             .scaleX(0f)
@@ -160,13 +163,13 @@ class CapsuleToast private constructor(activity: Activity) {
             .withLayer()
             .withEndAction {
                 (view.parent as? ViewGroup)?.removeView(view)
+                clearIfActive()
                 clearViewRefs()
             }
             .start()
     }
 
     private fun dismissImmediate() {
-        if (dismissed) return
         dismissed = true
         cancelPending()
         clearIfActive()

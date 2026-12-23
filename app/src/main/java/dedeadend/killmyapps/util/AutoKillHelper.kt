@@ -198,8 +198,9 @@ object AutoKillHelper {
         }
         val generation = SCHEDULED_KILL_GENERATION.get()
         // If an alarm for a late-evening slot (e.g., 23:30) arrives after midnight (e.g., 00:05),
-        // it belongs to yesterday's date so tonight's upcoming alarm is not skipped.
-        val targetDateKey = if (fromAlarm && !hasScheduledTimePassed()) {
+        // it belongs to yesterday's date so tonight's upcoming alarm is not skipped. A 60s grace
+        // window avoids misattributing today's alarm to yesterday on tiny backward NTP clock steps.
+        val targetDateKey = if (fromAlarm && getMillisUntilScheduledTime() > 60_000L) {
             getDateKeyWithDayOffset(-1)
         } else {
             getTodayDateKey()
@@ -248,15 +249,19 @@ object AutoKillHelper {
         onFinished?.run()
     }
 
-    private fun hasScheduledTimePassed(): Boolean {
-        val settings = App.settings ?: return false
+    private fun getMillisUntilScheduledTime(): Long {
+        val settings = App.settings ?: return Long.MAX_VALUE
         val targetTime = Calendar.getInstance()
         val nowMillis = targetTime.timeInMillis
         targetTime.set(Calendar.HOUR_OF_DAY, settings.getInt(App.SCHEDULED_AUTO_KILL_HOUR, 3))
         targetTime.set(Calendar.MINUTE, settings.getInt(App.SCHEDULED_AUTO_KILL_MINUTE, 30))
         targetTime.set(Calendar.SECOND, 0)
         targetTime.set(Calendar.MILLISECOND, 0)
-        return nowMillis >= targetTime.timeInMillis
+        return targetTime.timeInMillis - nowMillis
+    }
+
+    private fun hasScheduledTimePassed(): Boolean {
+        return getMillisUntilScheduledTime() <= 0L
     }
 
     private fun isScheduledKillExecutedFor(dateKey: Int): Boolean {

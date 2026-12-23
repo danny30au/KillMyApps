@@ -165,7 +165,15 @@ class MainActivity : AppCompatActivity() {
         logoAnimator.cancel()
         binding.logo.setLayerType(View.LAYER_TYPE_NONE, null)
         binding.searchLayout.animate().cancel()
+        if (binding.searchLayout.visibility == View.VISIBLE) {
+            binding.searchLayout.alpha = 1f
+        }
         binding.donateLayout.animate().cancel()
+        binding.donateLayout.scaleX = 1f
+        binding.donateLayout.scaleY = 1f
+        if (binding.donateLayout.visibility == View.VISIBLE) {
+            binding.donateLayout.alpha = 1f
+        }
         super.onStop()
     }
 
@@ -180,6 +188,8 @@ class MainActivity : AppCompatActivity() {
             if (binding.searchLayout.visibility != View.VISIBLE) {
                 binding.searchLayout.alpha = 0f
                 binding.searchLayout.visibility = View.VISIBLE
+                binding.searchLayout.animate().alpha(1f).setDuration(250L).withLayer().start()
+            } else if (binding.searchLayout.alpha < 1f) {
                 binding.searchLayout.animate().alpha(1f).setDuration(250L).withLayer().start()
             }
         } else {

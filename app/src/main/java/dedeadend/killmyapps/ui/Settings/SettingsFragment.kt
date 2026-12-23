@@ -102,7 +102,25 @@ class SettingsFragment : Fragment() {
         parentFragmentManager.setFragmentResultListener(
             BackupPreviewDialogFragment.RESULT_KEY,
             viewLifecycleOwner
-        ) { _, _ -> settingsViewModel.reloadSettings() }
+        ) { _, _ ->
+            settingsViewModel.reloadSettings()
+            syncAutoKillPermissionState()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncAutoKillPermissionState()
+    }
+
+    private fun syncAutoKillPermissionState() {
+        if (!isAdded || settingsViewModel.hasPendingNotificationToggle()) return
+        if (needsNotificationPermission() && settingsViewModel.disableAutoKillIfMissingPermission()) {
+            CapsuleToast.showInfo(
+                activity,
+                "Notification permission is required to keep the auto killer service alive"
+            )
+        }
     }
 
     override fun onStop() {

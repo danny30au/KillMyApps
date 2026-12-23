@@ -48,17 +48,32 @@ class SettingsViewModel : ViewModel() {
         pendingNotificationToggle = toggle
     }
 
+    fun hasPendingNotificationToggle(): Boolean = pendingNotificationToggle != 0
+
     fun consumePendingNotificationToggle(): Int {
         val pending = pendingNotificationToggle
         pendingNotificationToggle = 0
         return pending
     }
 
+    fun disableAutoKillIfMissingPermission(): Boolean {
+        val screenOffWasOn = screenOffAutoKill.value == true
+        val scheduledWasOn = scheduledAutoKill.value == true
+        if (!screenOffWasOn && !scheduledWasOn) return false
+        if (screenOffWasOn) setScreenOffAutoKill(false)
+        if (scheduledWasOn) setScheduledAutoKill(false)
+        return true
+    }
+
     private fun loadSettings() {
         val prefs = App.settings ?: return
         themeMode.value = prefs.getInt(App.THEME_MODE, 0)
         val storedKillerMode = prefs.getInt(App.KILLER_MODE, 1)
-        killerMode.value = if (storedKillerMode == 2) 3 else storedKillerMode
+        killerMode.value = when (storedKillerMode) {
+            0 -> 1
+            2 -> 3
+            else -> storedKillerMode
+        }
         killLevel.value = prefs.getInt(App.KILLER_LEVEL, 1)
         listMode.value = prefs.getInt(App.LIST_MODE, 0)
         selectionMode.value = prefs.getInt(App.SELECTION_MODE, 0)

@@ -16,15 +16,17 @@ abstract class BaseTileService : TileService() {
 
     private var isRunning = false
     private var isDestroyed = false
+    private var isListening = false
 
     private val resetTile = Runnable {
-        if (!isDestroyed && !isRunning) {
+        if (!isDestroyed && isListening && !isRunning) {
             updateTile(getIdleLabel(), Tile.STATE_INACTIVE)
         }
     }
 
     override fun onStartListening() {
         super.onStartListening()
+        isListening = true
         App.handler?.removeCallbacks(resetTile)
         if (isRunning) {
             updateTile(getWorkingLabel(), Tile.STATE_ACTIVE)
@@ -34,11 +36,13 @@ abstract class BaseTileService : TileService() {
     }
 
     override fun onStopListening() {
+        isListening = false
         App.handler?.removeCallbacks(resetTile)
         super.onStopListening()
     }
 
     override fun onDestroy() {
+        isListening = false
         isDestroyed = true
         App.handler?.removeCallbacks(resetTile)
         super.onDestroy()
@@ -58,7 +62,7 @@ abstract class BaseTileService : TileService() {
             if (result.success && action != QuickActionsHelper.ACTION_SLEEP) {
                 BaseWidgetProvider.refreshAllMultiWidgets(App.context)
             }
-            if (isDestroyed) return@runAsync
+            if (isDestroyed || !isListening) return@runAsync
             updateTile(result.status, if (result.success) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE)
             App.handler?.removeCallbacks(resetTile)
             App.handler?.postDelayed(resetTile, RESET_DELAY_MS)
@@ -66,11 +70,14 @@ abstract class BaseTileService : TileService() {
     }
 
     private fun updateTile(label: String, state: Int) {
-        if (isDestroyed) return
+        if (isDestroyed || !isListening) return
         val tile = qsTile ?: return
-        tile.label = label
-        tile.state = state
-        tile.updateTile()
+        try {
+            tile.label = label
+            tile.state = state
+            tile.updateTile()
+        } catch (_: RuntimeException) {
+        }
     }
 
     companion object {

@@ -105,8 +105,9 @@ class ExcludedFragment : Fragment(), ExcludedRecyclerViewAdapter.OnIconClickList
     }
 
     override fun onDestroyView() {
-        binding?.excludedRecyclerView?.adapter = null
+        searchEditText?.removeTextChangedListener(searchWatcher)
         searchEditText = null
+        binding?.excludedRecyclerView?.adapter = null
         adapter = null
         binding = null
         super.onDestroyView()

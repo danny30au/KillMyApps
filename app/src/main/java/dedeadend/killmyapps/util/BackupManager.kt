@@ -47,8 +47,11 @@ object BackupManager {
             throw BackupException("The backup is too large.")
         }
 
-        val outputStream = context.contentResolver.openOutputStream(destination, "w")
-            ?: throw IOException("Android could not open the selected destination file.")
+        val outputStream = try {
+            context.contentResolver.openOutputStream(destination, "wt")
+        } catch (_: IllegalArgumentException) {
+            context.contentResolver.openOutputStream(destination, "w")
+        } ?: throw IOException("Android could not open the selected destination file.")
 
         outputStream.use { out ->
             out.write(jsonBytes)
@@ -84,8 +87,9 @@ object BackupManager {
             }
         }
 
+        val normalizedJsonText = if (jsonText.startsWith("\uFEFF")) jsonText.substring(1) else jsonText
         val root: JSONObject = try {
-            JSONObject(jsonText)
+            JSONObject(normalizedJsonText)
         } catch (e: JSONException) {
             throw BackupException("The selected file is not valid JSON.", e)
         }
@@ -313,7 +317,8 @@ object BackupManager {
             if (parseUtcTimestamp(createdAt) == null) {
                 throw BackupException("The backup contains an invalid creation date.")
             }
-            val appVersion = root.optString("appVersion", "Unknown")
+            val rawAppVersion = root.opt("appVersion")
+            val appVersion = if (rawAppVersion is String && rawAppVersion.isNotBlank()) rawAppVersion else "Unknown"
 
             val selection = root.getJSONObject("selection")
             val selectionMode = readInteger(selection, "mode", 0, 1)

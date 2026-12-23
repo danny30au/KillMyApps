@@ -74,8 +74,11 @@ object KillCommandHelper {
     @JvmStatic
     fun buildSingleKillScript(pkgName: String?, level: Int): String? {
         if (!isSafePackageName(pkgName) || pkgName == null) return null
-        val sb = StringBuilder(if (level == 2) 280 else 160)
+        val sb = StringBuilder(if (level == 2) 380 else 160)
         sb.append("status=0\n")
+        if (level == 2) {
+            appendKillerModeTrap(sb)
+        }
         appendKillCommands(sb, pkgName, level, false)
         sb.append("exit \$status\n")
         return sb.toString()
@@ -92,13 +95,16 @@ object KillCommandHelper {
         }
 
         val estimatedPerPkg = when (level) {
-            2 -> 248
+            2 -> 170
             0 -> 112
             else -> 60
         }
-        val sb = StringBuilder(packages.size * estimatedPerPkg + 96)
+        val sb = StringBuilder(packages.size * estimatedPerPkg + if (level == 2) 320 else 96)
         sb.append("status=0\n")
         sb.append("any_ok=0\n")
+        if (level == 2) {
+            appendKillerModeTrap(sb)
+        }
         var killSelf = false
         var count = 0
 
@@ -123,6 +129,13 @@ object KillCommandHelper {
         }
         sb.append("exit \$status\n")
         return BatchScript(sb.toString(), killSelf, count)
+    }
+
+    private fun appendKillerModeTrap(sb: StringBuilder) {
+        sb.append("suspended_pkg=\"\"\n")
+        sb.append("cleanup_suspend() { if [ -n \"\$suspended_pkg\" ]; then cmd package unsuspend \"\$suspended_pkg\" 2>/dev/null || true; suspended_pkg=\"\"; fi; }\n")
+        sb.append("trap 'cleanup_suspend' EXIT\n")
+        sb.append("trap 'cleanup_suspend; exit 143' TERM INT HUP\n")
     }
 
     @JvmStatic
@@ -161,10 +174,12 @@ object KillCommandHelper {
             }
             2 -> {
                 sb.append("cmd activity force-stop ").append(pkgName).append(killSuffix)
-                sb.append("(s=0; trap '[ \"\$s\" = 1 ] && cmd package unsuspend ").append(pkgName)
-                    .append(" 2>/dev/null || true' EXIT TERM INT HUP; if cmd package suspend ").append(pkgName)
-                    .append(" 2>/dev/null; then s=1; cmd package unsuspend ").append(pkgName)
-                    .append(" 2>/dev/null && s=0; fi) || true\n")
+                sb.append("suspended_pkg=").append(pkgName).append('\n')
+                sb.append("if cmd package suspend ").append(pkgName)
+                    .append(" 2>/dev/null; then cmd package unsuspend ").append(pkgName)
+                    .append(" 2>/dev/null || cmd package unsuspend ").append(pkgName)
+                    .append(" 2>/dev/null || true; fi\n")
+                sb.append("suspended_pkg=\"\"\n")
             }
             else -> {
                 sb.append("cmd activity force-stop ").append(pkgName).append(killSuffix)

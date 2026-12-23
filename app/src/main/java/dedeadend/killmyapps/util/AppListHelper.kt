@@ -15,13 +15,13 @@ import android.telecom.TelecomManager
 import android.util.LruCache
 import dedeadend.killmyapps.App
 import dedeadend.killmyapps.model.AppInfo
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 object AppListHelper {
     private const val ICON_SIZE_DP = 50
+    private const val LABEL_CACHE_MAX_ENTRIES = 1024
     private val ICON_CACHE_MAX_KB = min(
         16 * 1024,
         max(4 * 1024, (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt())
@@ -34,12 +34,12 @@ object AppListHelper {
 
     @Volatile
     private var lastIconSizePx = 0
-    private val LABEL_CACHE = ConcurrentHashMap<String, String>()
+    private val LABEL_CACHE = LruCache<String, String>(LABEL_CACHE_MAX_ENTRIES)
 
     @JvmStatic
     fun clearCaches() {
         ICON_CACHE.evictAll()
-        LABEL_CACHE.clear()
+        LABEL_CACHE.evictAll()
     }
 
     /** Compares two drawables by reference or backing Bitmap so cached BitmapDrawable wrappers match. */
@@ -123,7 +123,11 @@ object AppListHelper {
 
         val pm = context.packageManager
         // Flags = 0 avoids deserializing every app's manifest <meta-data> Bundle over Binder IPC.
-        val applications = pm.getInstalledApplications(0)
+        val applications = try {
+            pm.getInstalledApplications(0)
+        } catch (_: Exception) {
+            return emptyList()
+        }
 
         val launcherPkg = if (hideDefaultLauncher) getLauncherPkgName(pm) else ""
         val alarmPkg = if (hideDefaultAlarm) getAlarmPkgName(pm) else ""
@@ -136,7 +140,11 @@ object AppListHelper {
             val intent = Intent(Intent.ACTION_MAIN, null).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
             }
-            val launcherApps = pm.queryIntentActivities(intent, 0)
+            val launcherApps = try {
+                pm.queryIntentActivities(intent, 0)
+            } catch (_: Exception) {
+                emptyList()
+            }
             val set = HashSet<String>(launcherApps.size * 2)
             for (resolveInfo in launcherApps) {
                 resolveInfo.activityInfo?.packageName?.let { set.add(it) }
@@ -190,14 +198,14 @@ object AppListHelper {
 
         for (app in applications) {
             val pkg = app.packageName
-            var label = LABEL_CACHE[pkg]
+            var label = LABEL_CACHE.get(pkg)
             if (label == null) {
                 label = try {
                     app.loadLabel(pm).toString()
                 } catch (_: Exception) {
                     pkg
                 }
-                LABEL_CACHE[pkg] = label
+                LABEL_CACHE.put(pkg, label)
             }
 
             val cachedBitmap = ICON_CACHE.get(pkg)
@@ -276,9 +284,13 @@ object AppListHelper {
     }
 
     private fun getLauncherPkgName(pm: PackageManager): String {
-        val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) }
-        val resolveInfo = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        return resolveInfo?.activityInfo?.packageName ?: ""
+        return try {
+            val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) }
+            val resolveInfo = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            resolveInfo?.activityInfo?.packageName ?: ""
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     @JvmStatic
@@ -287,24 +299,32 @@ object AppListHelper {
     }
 
     private fun getAlarmPkgName(pm: PackageManager): String {
-        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
-        val resolveInfo = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        return resolveInfo?.activityInfo?.packageName ?: ""
+        return try {
+            val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            val resolveInfo = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            resolveInfo?.activityInfo?.packageName ?: ""
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     @JvmStatic
     fun getDefaultKeyboardPkgName(context: Context): String {
-        val defaultIme = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.DEFAULT_INPUT_METHOD
-        )
-        if (defaultIme != null) {
-            val slash = defaultIme.indexOf('/')
-            if (slash > 0) {
-                return defaultIme.substring(0, slash)
+        return try {
+            val defaultIme = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.DEFAULT_INPUT_METHOD
+            )
+            if (defaultIme != null) {
+                val slash = defaultIme.indexOf('/')
+                if (slash > 0) {
+                    return defaultIme.substring(0, slash)
+                }
             }
+            ""
+        } catch (_: Exception) {
+            ""
         }
-        return ""
     }
 
     @JvmStatic
