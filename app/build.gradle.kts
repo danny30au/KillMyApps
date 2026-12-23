@@ -48,8 +48,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_25
-        targetCompatibility = JavaVersion.VERSION_25
+        sourceCompatibility = JavaVersion.VERSION_28
+        targetCompatibility = JavaVersion.VERSION_28
     }
     buildFeatures {
         viewBinding = true
