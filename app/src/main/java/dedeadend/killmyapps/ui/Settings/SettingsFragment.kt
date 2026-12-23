@@ -135,8 +135,7 @@ class SettingsFragment : Fragment() {
             val b = binding ?: return@observe
             when (mode) {
                 1 -> checkRadioIfNeeded(b.killerModeSettings, b.rootMode.id)
-                2 -> checkRadioIfNeeded(b.killerModeSettings, b.shizukuMode.id)
-                3 -> checkRadioIfNeeded(b.killerModeSettings, b.shizukuPlusMode.id)
+                2, 3 -> checkRadioIfNeeded(b.killerModeSettings, b.shizukuPlusMode.id)
                 else -> b.killerModeSettings.clearCheck()
             }
         }
@@ -253,7 +252,6 @@ class SettingsFragment : Fragment() {
         b.killerModeSettings.setOnCheckedChangeListener { _, checkedId ->
             when (checkedId) {
                 b.rootMode.id -> settingsViewModel.setKillerMode(1)
-                b.shizukuMode.id -> settingsViewModel.setKillerMode(2)
                 b.shizukuPlusMode.id -> settingsViewModel.setKillerMode(3)
             }
         }

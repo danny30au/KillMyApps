@@ -49,7 +49,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginVertical="16dp"
                     android:gravity="center"
-                    android:text="All of the KILL features require Root, Shizuku, or Shizuku+ access to operate.\n\nWithout it, you can still use the app, but you'll need to manually kill running apps by tapping on each one and selecting the Force Stop option.\n\nYou can change your preferred mode between Root, Shizuku, and Shizuku+ anytime in the app settings."
+                    android:text="All of the KILL features require Root or Shizuku+ access to operate.\n\nWithout it, you can still use the app, but you'll need to manually kill running apps by tapping on each one and selecting the Force Stop option.\n\nYou can change your preferred mode between Root and Shizuku+ anytime in the app settings."
                     android:textColor="?android:attr/textColorPrimary"
                     android:textSize="16sp" />
 

@@ -36,8 +36,9 @@ class App : Application() {
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         settings = prefs
         autoKillState = getSharedPreferences("auto_kill_state", MODE_PRIVATE)
-        if (prefs.getInt(KILLER_MODE, 1) == 0) {
-            prefs.edit().putInt(KILLER_MODE, 1).apply()
+        when (prefs.getInt(KILLER_MODE, 1)) {
+            0 -> prefs.edit().putInt(KILLER_MODE, 1).apply()
+            2 -> prefs.edit().putInt(KILLER_MODE, 3).apply()
         }
         if (prefs.contains(SCREEN_OFF_AUTO_KILL_START_TIME) ||
             prefs.contains(SCREEN_OFF_AUTO_KILL_START_ELAPSED) ||

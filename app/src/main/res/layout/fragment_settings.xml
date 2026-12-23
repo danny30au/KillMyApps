@@ -122,18 +122,6 @@
                         android:textStyle="bold" />
 
                     <RadioButton
-                        android:id="@+id/shizuku_mode"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:button="@null"
-                        android:drawableEnd="?android:attr/listChoiceIndicatorSingle"
-                        android:drawablePadding="12dp"
-                        android:gravity="center_vertical"
-                        android:text="Shizuku"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <RadioButton
                         android:id="@+id/shizuku_plus_mode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -151,7 +139,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginVertical="8dp"
                     android:justificationMode="inter_word"
-                    android:text="Note: Shizuku+ is still standard Shizuku under the hood. It uses an AIDL UserService for higher stability and better compatibility with modified Shizuku builds."
+                    android:text="Note: Shizuku+ uses Shizuku's AIDL UserService for higher stability and better compatibility with modern and modified Shizuku builds."
                     android:textSize="13sp" />
 
             </LinearLayout>

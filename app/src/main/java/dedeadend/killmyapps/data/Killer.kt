@@ -5,7 +5,6 @@ import android.content.Context
 import dedeadend.killmyapps.App
 import dedeadend.killmyapps.model.AppInfo
 import dedeadend.killmyapps.util.ShizukuPlusUtils
-import dedeadend.killmyapps.util.ShizukuUtils
 import dedeadend.killmyapps.util.SuUtils
 
 object Killer {
@@ -16,8 +15,9 @@ object Killer {
         @JvmField val accessError: Boolean = false
     )
 
+    private fun normalizedKillerMode(rawMode: Int): Int = if (rawMode == 2) 3 else rawMode
+
     private fun ensureShizukuAccessIfNeeded(killerMode: Int, allowInteractivePrompt: Boolean): Boolean {
-        if (killerMode == 2) return ShizukuUtils.checkShizuku(allowInteractivePrompt)
         if (killerMode == 3) return ShizukuPlusUtils.checkShizuku(allowInteractivePrompt)
         // Root mode (1) avoids spawning a redundant probe `su` process; failure is detected directly.
         return killerMode == 1
@@ -72,7 +72,7 @@ object Killer {
         val settings = App.settings
         if (packages == null || settings == null) return KillOutcome(false, false)
 
-        val killerMode = settings.getInt(App.KILLER_MODE, 1)
+        val killerMode = normalizedKillerMode(settings.getInt(App.KILLER_MODE, 1))
         val killLevel = settings.getInt(App.KILLER_LEVEL, 1)
 
         if (!ensureShizukuAccessIfNeeded(killerMode, allowInteractivePrompt)) {
@@ -84,11 +84,6 @@ object Killer {
                 SuUtils.killAndSleepPackages(packages, killLevel)
             } else {
                 SuUtils.killListOfPackages(packages, killLevel)
-            }
-            2 -> if (includeSleep) {
-                ShizukuUtils.killAndSleepPackages(packages, killLevel)
-            } else {
-                ShizukuUtils.killListOfPackages(packages, killLevel)
             }
             3 -> if (includeSleep) {
                 ShizukuPlusUtils.killAndSleepPackages(packages, killLevel)
@@ -111,7 +106,7 @@ object Killer {
             return KillOutcome(true, true)
         }
 
-        val killerMode = settings.getInt(App.KILLER_MODE, 1)
+        val killerMode = normalizedKillerMode(settings.getInt(App.KILLER_MODE, 1))
         val killLevel = settings.getInt(App.KILLER_LEVEL, 1)
 
         if (!ensureShizukuAccessIfNeeded(killerMode, true)) {
@@ -120,7 +115,6 @@ object Killer {
 
         val ok = when (killerMode) {
             1 -> SuUtils.killApp(pkgName, killLevel)
-            2 -> ShizukuUtils.killApp(pkgName, killLevel)
             3 -> ShizukuPlusUtils.killApp(pkgName, killLevel)
             else -> return KillOutcome(false, false, true)
         }
@@ -140,12 +134,11 @@ object Killer {
     @JvmOverloads
     fun sleep(allowInteractivePrompt: Boolean = true): Boolean {
         val settings = App.settings ?: return false
-        val killerMode = settings.getInt(App.KILLER_MODE, 1)
+        val killerMode = normalizedKillerMode(settings.getInt(App.KILLER_MODE, 1))
         if (!ensureShizukuAccessIfNeeded(killerMode, allowInteractivePrompt)) return false
 
         return when (killerMode) {
             1 -> SuUtils.sleep()
-            2 -> ShizukuUtils.sleep()
             3 -> ShizukuPlusUtils.sleep()
             else -> false
         }

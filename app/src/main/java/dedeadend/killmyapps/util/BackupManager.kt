@@ -335,8 +335,9 @@ object BackupManager {
 
             addIntegerSetting(settings, settingsJson, "themeMode", App.THEME_MODE, 0, 2)
             addIntegerSetting(settings, settingsJson, "killerMode", App.KILLER_MODE, 0, 3)
-            if ((settings[App.KILLER_MODE] as Int) == 0) {
-                settings[App.KILLER_MODE] = 1
+            when (settings[App.KILLER_MODE] as Int) {
+                0 -> settings[App.KILLER_MODE] = 1
+                2 -> settings[App.KILLER_MODE] = 3
             }
             addIntegerSetting(settings, settingsJson, "killLevel", App.KILLER_LEVEL, 0, 2)
             addIntegerSetting(settings, settingsJson, "listMode", App.LIST_MODE, 0, 2)

@@ -419,8 +419,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         val settings = App.settings ?: return context.getString(R.string.widget_engine_not_set)
         return when (settings.getInt(App.KILLER_MODE, 1)) {
             1 -> context.getString(R.string.widget_engine_root)
-            2 -> context.getString(R.string.widget_engine_shizuku)
-            3 -> context.getString(R.string.widget_engine_shizuku_plus)
+            2, 3 -> context.getString(R.string.widget_engine_shizuku_plus)
             else -> context.getString(R.string.widget_engine_not_set)
         }
     }

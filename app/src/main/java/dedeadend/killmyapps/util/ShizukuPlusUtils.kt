@@ -2,6 +2,7 @@ package dedeadend.killmyapps.util
 
 import android.content.ComponentName
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.Looper
 import dedeadend.killmyapps.App
@@ -10,10 +11,13 @@ import dedeadend.killmyapps.service.ShizukuUserService
 import rikka.shizuku.Shizuku
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 object ShizukuPlusUtils {
 
     private const val TIMEOUT_SECONDS = 10L
+    private const val PERMISSION_TIMEOUT_SECONDS = 30L
+    private const val SHIZUKU_REQ_CODE = 1001
     private val BIND_LOCK = Any()
 
     @Volatile
@@ -62,7 +66,48 @@ object ShizukuPlusUtils {
     @JvmStatic
     @JvmOverloads
     fun checkShizuku(allowInteractivePrompt: Boolean = true): Boolean {
-        return ShizukuUtils.checkShizuku(LogHelper.TAG_SHIZUKU_PLUS, allowInteractivePrompt)
+        return try {
+            if (!Shizuku.pingBinder()) return false
+
+            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) return true
+
+            if (!allowInteractivePrompt) return false
+
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, "checkShizuku called on main thread while awaiting permission")
+                return false
+            }
+
+            val permissionLatch = CountDownLatch(1)
+            val grantResult = AtomicInteger(PackageManager.PERMISSION_DENIED)
+
+            val listener = Shizuku.OnRequestPermissionResultListener { requestCode, result ->
+                if (requestCode == SHIZUKU_REQ_CODE) {
+                    grantResult.set(result)
+                    permissionLatch.countDown()
+                }
+            }
+
+            Shizuku.addRequestPermissionResultListener(listener)
+            try {
+                if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) return true
+
+                Shizuku.requestPermission(SHIZUKU_REQ_CODE)
+                if (!permissionLatch.await(PERMISSION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) return false
+
+                grantResult.get() == PackageManager.PERMISSION_GRANTED &&
+                    Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            } finally {
+                Shizuku.removeRequestPermissionResultListener(listener)
+            }
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.message)
+            false
+        } catch (e: Exception) {
+            LogHelper.create(LogHelper.TAG_SHIZUKU_PLUS, e.message)
+            false
+        }
     }
 
     private fun isServiceAlive(): Boolean {

@@ -13,7 +13,7 @@ class SettingsViewModel : ViewModel() {
     // themeMode = 0 -> auto , 1 -> light , 2 -> dark
     // listMode = 0 -> user , 1 -> launcher , 2 -> system
     // selectionMode = 0 -> exclude , 1 -> include
-    // killerMode = (0 -> auto) , 1 -> root , 2 -> shizuku , 3 -> shizuku+
+    // killerMode = 1 -> root , 3 -> shizuku+ (legacy 0 -> root, 2 -> shizuku+)
     // killLevel = 0 -> soft , 1 -> deep , 2 -> killer
 
     private val themeMode = MutableLiveData<Int>()
@@ -57,7 +57,8 @@ class SettingsViewModel : ViewModel() {
     private fun loadSettings() {
         val prefs = App.settings ?: return
         themeMode.value = prefs.getInt(App.THEME_MODE, 0)
-        killerMode.value = prefs.getInt(App.KILLER_MODE, 1)
+        val storedKillerMode = prefs.getInt(App.KILLER_MODE, 1)
+        killerMode.value = if (storedKillerMode == 2) 3 else storedKillerMode
         killLevel.value = prefs.getInt(App.KILLER_LEVEL, 1)
         listMode.value = prefs.getInt(App.LIST_MODE, 0)
         selectionMode.value = prefs.getInt(App.SELECTION_MODE, 0)

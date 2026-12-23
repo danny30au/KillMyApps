@@ -15,7 +15,6 @@
     <string name="auto_kill_notification_text">KillMyApps will close apps automatically based on your settings</string>
     <string name="widget_engine_not_set">ENGINE NOT SET</string>
     <string name="widget_engine_root">ROOT ENGINE</string>
-    <string name="widget_engine_shizuku">SHIZUKU ENGINE</string>
     <string name="widget_engine_shizuku_plus">SHIZUKU+ ENGINE</string>
     <string name="cd_app_logo">KillMyApps logo</string>
     <string name="cd_search">Search apps</string>

@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets
 
 /**
  * Shared, allocation-light shell command builder and safe process runner
- * used by Root (su), Shizuku shell, and ShizukuUserService engines.
+ * used by Root (su) and ShizukuUserService engines.
  */
 object KillCommandHelper {
 

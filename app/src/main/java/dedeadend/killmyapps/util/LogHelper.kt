@@ -7,7 +7,6 @@ import dedeadend.killmyapps.App
 object LogHelper {
     private const val BASE_TAG = "LogHelper/"
     const val TAG_SU = BASE_TAG + "SU"
-    const val TAG_SHIZUKU = BASE_TAG + "Shizuku"
     const val TAG_SHIZUKU_PLUS = BASE_TAG + "ShizukuPlus"
     const val TAG_AUTO_KILL = BASE_TAG + "AutoKill"
     const val TAG_QUICK_ACTIONS = BASE_TAG + "QuickActions"
